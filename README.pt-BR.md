@@ -209,7 +209,8 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `shop freecraft` | Todas as receitas de fabricação liberadas para todos, sem exigir nave/pesquisa, custo 0 |
 | `shop caps <x>` | Limites de estoque de materiais × `x` (padrão 100) |
 | `shop restore` | `store.xml` original (preços, receitas, limites) |
-| `maxout` | Todas as contas: todos os materiais até o limite, sinergia máxima em todas as naves, reservas de sinergia livre e XP livre cheias |
+| `maxout` | Todas as contas: todos os materiais (e peças de receita como `ship_part_craft_*`, cabines) até o limite, sinergia máxima em todas as naves, reservas de sinergia livre e XP livre cheias. Daí em diante o serviço `rules` mantém os materiais cheios em todas as contas, inclusive as novas |
+| `maxout off` | Para de reabastecer os materiais automaticamente |
 | `backup` / `restore <pasta>` | Cópia do banco em `./backups/` / restauração |
 | `reset` | Apaga todas as contas e progresso (pergunta antes) |
 | `debug on\|off` | Logs de protocolo do servidor de batalha |
@@ -268,6 +269,7 @@ recompilar.
 | Fabricação grátis, todas as receitas, sem requisitos | `./sc.sh shop freecraft` | todos | `./sc.sh shop restore` |
 | Limites de materiais | `./sc.sh shop caps 100` | todos | `./sc.sh shop restore` |
 | Materiais cheios, sinergia máxima, reservas de XP | `./sc.sh maxout` (depois do `shop caps`) | contas existentes, uma vez | restaurar um backup |
+| Materiais sempre cheios (contas novas também) | `./sc.sh maxout` (grava `rules.d/maxout.js`) | todos, a cada `RULES_INTERVAL` s; o jogador vê depois de relogar | `./sc.sh maxout off` |
 
 Sempre rode `./sc.sh backup` antes: mudanças em contas existentes não têm
 outro jeito de desfazer.

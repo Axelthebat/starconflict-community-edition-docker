@@ -66,8 +66,10 @@ Players and data
   shop cheap [n]|freecraft|caps <x>|restore
                                    shop prices to n (default 1) / free, unlocked crafting /
                                    material stock limits x<x> / original store.xml
-  maxout                           every account: materials to their limit, max synergy
-                                   on every ship, free synergy and XP pools full
+  maxout [off]                     every account: materials to their limit, max synergy
+                                   on every ship, free synergy and XP pools full; then
+                                   keeps materials full for all accounts, new ones too
+                                   (off = stop refilling)
   backup                           dump the database into ./backups/
   restore <folder>                 restore a backup (replaces current data)
   reset                            wipe ALL progress (asks first)
@@ -314,12 +316,23 @@ cmd_shop() {
 
 cmd_maxout() {
   local res syn
+  if [[ "${1:-}" == off ]]; then
+    rm -f rules.d/maxout.js
+    dc up -d --force-recreate rules
+    c_ok "materials are no longer refilled automatically."
+    return
+  fi
   res="$(store_tool resources)"
   syn="$(store_tool synergy)"
   cmd_backup
   dc stop sc-server
   mongo_eval "var res=$res; $(cat scripts/max-resources.js)"
   mongo_eval "var syn=$syn; var pool=1000000000; $(cat scripts/max-progress.js)"
+  # From now on the rules service keeps every account's materials full,
+  # accounts created later included (./sc.sh maxout off stops it).
+  mkdir -p rules.d
+  echo "var autoRes=$res;" > rules.d/maxout.js
+  dc up -d --force-recreate rules
   dc start sc-server
   echo "Server restarting. Check with ./sc.sh status"
 }
@@ -384,7 +397,7 @@ case "${1:-help}" in
   rank)     shift; cmd_rank "$@" ;;
   ships)    shift; cmd_ships "$@" ;;
   shop)     shift; cmd_shop "$@" ;;
-  maxout)   cmd_maxout ;;
+  maxout)   shift; cmd_maxout "$@" ;;
   backup)   cmd_backup ;;
   restore)  shift; cmd_restore "$@" ;;
   reset)    cmd_reset ;;

@@ -204,7 +204,8 @@ battle replies leave from the wrong IP and the client drops them.
 | `shop freecraft` | Every crafting recipe known by everyone, no ship/research requirement, costs 0 |
 | `shop caps <x>` | Material stock limits × `x` (default 100) |
 | `shop restore` | Original `store.xml` (prices, recipes, limits) |
-| `maxout` | Every account: all materials up to their limit, max synergy on every ship, free synergy and free XP pools full |
+| `maxout` | Every account: all materials (and recipe parts such as `ship_part_craft_*`, cabins) up to their limit, max synergy on every ship, free synergy and free XP pools full. From then on the `rules` service keeps materials full for every account, new ones included |
+| `maxout off` | Stop refilling materials automatically |
 | `backup` / `restore <dir>` | Database dump into `./backups/` / restore |
 | `reset` | Wipe all accounts and progress (asks first) |
 | `debug on\|off` | Battle-server protocol logs |
@@ -260,6 +261,7 @@ edits only need `./sc.sh restart`, never a rebuild.
 | Crafting: free, all recipes, no requirements | `./sc.sh shop freecraft` | everyone | `./sc.sh shop restore` |
 | Material limits | `./sc.sh shop caps 100` | everyone | `./sc.sh shop restore` |
 | Materials full, max synergy, XP pools | `./sc.sh maxout` (after `shop caps`) | existing accounts, once | restore a backup |
+| Materials always full (new accounts too) | `./sc.sh maxout` (writes `rules.d/maxout.js`) | everyone, every `RULES_INTERVAL` s; players see it after relogging | `./sc.sh maxout off` |
 
 Always `./sc.sh backup` first: changes to existing accounts cannot be
 undone in any other way.

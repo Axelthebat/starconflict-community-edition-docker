@@ -10,7 +10,8 @@ Usage (inside the server container, game mounted at /opt/sc):
                                   stock limit (playerStockLimit)
     store-tool.py resources       print every crafting material and its
                                   per-player limit as a JS object, for
-                                  scripts/max-resources.js
+                                  scripts/max-resources.js (recipe parts
+                                  without a limit: 1000)
     store-tool.py freecraft       every crafting recipe is known by everyone,
                                   has no ship/research requirement and costs
                                   0 (credits and materials); ship recraft 0
@@ -26,6 +27,7 @@ import re
 import shutil
 import sys
 
+EXTRA_AMOUNT = 1000
 DATA = os.environ.get("SC_DATA", "/opt/sc/cloud/data")
 PROGRESSION = os.environ.get(
     "SC_PROGRESSION", "/opt/sc/data/gamedata/shared/vessel_grades_progression.lua")
@@ -142,6 +144,9 @@ def freecraft() -> None:
     with open(STORE, encoding="utf-8") as f:
         store = f.read()
     store, n = re.subn(r'(<Ingr\s[^>]*\scount=)"\d+"', r'\1"0"', store)
+    # Ship recipes built from parts: <Ingr resource=".." amount=".."/>
+    store, n2 = re.subn(r'(<Ingr\s[^>]*\samount=)"\d+"', r'\1"0"', store)
+    n += n2
     store, m = re.subn(r'(\srecraft(?:Credits|Gold)=)"\d+"', r'\1"0"', store)
 
     def unlock(bp: re.Match) -> str:
@@ -164,16 +169,21 @@ def restore() -> None:
 def resources() -> None:
     with open(STORE, encoding="utf-8", errors="replace") as f:
         store = f.read()
+    # Generic parts used by recipes (ship_part_craft_*, cabins...) have no
+    # limit in store.xml: give them EXTRA_AMOUNT.
+    used = set(re.findall(r'<Ingr\s[^>]*resource="([^"]+)"', store))
     out = {}
     for attrs in re.findall(r"<Resource\s+([^>]*)>", store):
         a = dict(re.findall(r'(\w+)="([^"]*)"', attrs))
         name = a.get("defName", "")
-        # Ship parts assemble into ships; ships are handled by ./sc.sh ships.
-        if not name or name.startswith("ship_part_") or "partOf" in a:
+        # Ship-specific parts assemble into ships; ships: ./sc.sh ships.
+        if not name or "partOf" in a:
             continue
         limit = a.get("playerStockLimit") or a.get("maxAmount")
         if limit and limit.isdigit():
             out[name] = int(limit)
+        elif name in used:
+            out[name] = EXTRA_AMOUNT
     print("{" + ",".join(f'"{k}":{v}' for k, v in sorted(out.items())) + "}")
 
 

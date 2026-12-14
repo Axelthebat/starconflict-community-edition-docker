@@ -9,3 +9,4 @@ re-tmp/
 
 # ./sc.sh backup output
 backups/
+rules.d/
