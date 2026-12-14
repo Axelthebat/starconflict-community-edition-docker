@@ -180,6 +180,8 @@ battle replies leave from the wrong IP and the client drops them.
 | `DOCKER_MTU` | `1460` | Container network MTU; must not exceed the host's |
 | `SSH_PASSWD` | empty = random | Hub console password; short, letters/digits only |
 | `PATCH_SECURITY` | `0` | Old-build battle guard; build 1.99.0.167303 does not need it |
+| `MIN_ACCOUNT_RANK` | `0` | Minimum account rank for all accounts (`0` = off) |
+| `RULES_INTERVAL` | `30` | Seconds between account-rule runs |
 
 ## `sc.sh` commands
 
@@ -196,6 +198,7 @@ battle replies leave from the wrong IP and the client drops them.
 | `starter <credits> [gold]` | What **new** accounts start with |
 | `grant <credits> [gold]` | Raise **all** accounts to at least these values |
 | `items-x <factor>` | Multiply item and material amounts of all accounts |
+| `rank <n>` | Minimum account rank ("clearance") for everyone, new accounts included; `0` = off |
 | `backup` / `restore <dir>` | Database dump into `./backups/` / restore |
 | `reset` | Wipe all accounts and progress (asks first) |
 | `debug on\|off` | Battle-server protocol logs |
@@ -217,6 +220,10 @@ edits only need `./sc.sh restart`, never a rebuild.
 - New players: `./sc.sh starter 2000000000 500000000` edits
   `cloud/data/starter_pack.xml` (original kept as `.orig`). The file also
   lists the starting ships (`<Vessel defName=…>`).
+- Account rank ("clearance"): `./sc.sh rank 10`. The starter pack cannot
+  set it, so the `rules` service (`scripts/rules.js`) raises every account
+  below the minimum every `RULES_INTERVAL` seconds; a new player sees it
+  after logging in again. Add more periodic rules to `scripts/rules.js`.
 - Keep values ≤ 2 147 483 647: the client UI may show bigger numbers wrong.
 - Anything else in an account: MongoDB at `127.0.0.1:27017`, database
   `cosmosim_root`, collection `accounts` (any MongoDB GUI, or
@@ -377,7 +384,7 @@ console). Verified commands: `help`, `uptime`, `enterMaintenanceMode <min>`,
 | `sc.sh` | The helper script |
 | `Dockerfile` | Debian + Wine, no game files (builds in seconds) |
 | `entrypoint.sh` | Patches, config generation, waits for DBs, starts the Hub |
-| `docker-compose.yml` | MongoDB 2.6 + Redis + server |
+| `docker-compose.yml` | MongoDB 2.6 + Redis + account rules + server |
 | `docker-compose.prod.yml` | Override: databases on `127.0.0.1` for host networking setups |
 | `scripts/` | Patches, `sync-game.sh`, `prepare-shared.sh`, `hub-console.sh` |
 
