@@ -273,18 +273,20 @@ cmd_rank() {
 }
 
 cmd_ships() {
-  local mode="${1:-}"
+  local mode="${1:-}" list
   [[ "$mode" == all || "$mode" == default ]] || die "usage: ./sc.sh ships all|default"
   dk ps --format '{{.Names}}' | grep -qx "$SERVER" || die "start the server first (./sc.sh up)"
   # The script runs inside the server container (it has python3 and the game).
   dk exec -i "$SERVER" python3 - "$mode" < scripts/starter-ships.py
   if [[ "$mode" == all ]]; then
-    # Existing accounts get the starter pack again on their next login.
-    offline_edit "var r=db.accounts.update({}, {\$set:{starterPackGiven:NumberInt(0)}}, {multi:true}); print('accounts that get the pack again: '+r.nModified);"
-    c_ok "new accounts get every ship; existing ones get them on their next login."
+    # The starter pack only applies when an account is created, so
+    # existing accounts get the ships written into the database.
+    list="$(dk exec -i "$SERVER" python3 - list < scripts/starter-ships.py)"
+    offline_edit "var ships=$list; $(cat scripts/give-ships.js)"
+    c_ok "every account has every ship; new accounts get them from the starter pack."
   else
     dc restart sc-server
-    c_ok "starter pack back to the original ship(s)."
+    c_ok "starter pack back to the original ship(s) (ships already given stay)."
   fi
 }
 

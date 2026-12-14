@@ -224,8 +224,10 @@ edits only need `./sc.sh restart`, never a rebuild.
 - All ships: `./sc.sh ships all` writes every player ship of the game build
   (~330: every `Ship_Race…` ship plus the first ship of each evolution
   line — premium ST, Ellydium, Salyut, Helicon, UFO) into the starter
-  pack and marks existing accounts to receive the pack again on their next
-  login (`starterPackGiven = 0`). `./sc.sh ships default` undoes the pack.
+  pack for new accounts, and adds the missing ones straight into every
+  existing account (`scripts/give-ships.js`, server stopped, backup first).
+  `./sc.sh ships default` restores the original pack; ships already given
+  stay.
 - Account rank ("clearance"): `./sc.sh rank 10`. The starter pack cannot
   set it, so the `rules` service (`scripts/rules.js`) raises every account
   below the minimum every `RULES_INTERVAL` seconds; a new player sees it
@@ -246,7 +248,7 @@ edits only need `./sc.sh restart`, never a rebuild.
 | Starting credits / GS | `./sc.sh starter <credits> <gs>` then `./sc.sh restart` | new accounts | `./sc.sh starter 0 0` |
 | Credits / GS for everyone now | `./sc.sh grant <credits> <gs>` (only raises, never lowers) | existing accounts | restore a backup |
 | One player's balance | `./sc.sh money <login> <credits> <gs>` | that account | run it again |
-| Starting ships | `./sc.sh ships all` or edit `starter_pack.xml` (below) | new + existing (next login) | `./sc.sh ships default` |
+| Starting ships | `./sc.sh ships all` or edit `starter_pack.xml` (below) | new + existing accounts | `./sc.sh ships default` (new accounts only) |
 | Clearance (account rank) | `./sc.sh rank <n>` | everyone, every `RULES_INTERVAL` s | `./sc.sh rank 0` (stops raising; does not lower) |
 | Inventory and craft materials | `./sc.sh items-x <factor>` | existing accounts, once | restore a backup |
 
@@ -272,19 +274,17 @@ undone in any other way.
   `_Rank<N>` evolve in game: give the lowest rank.
 - `put_in_battle_slot="1"` puts the ship in a battle slot; keep the
   original starter ship with it.
-- Existing accounts only get the pack again if you mark them. Stop the
-  server, reset the flag, start it:
+- The pack only applies when an account is **created** (resetting
+  `starterPackGiven` does not re-send it). To give hand-picked ships to
+  existing accounts, stop the server and run `scripts/give-ships.js` with
+  your list (`only` limits it to one login):
 
   ```bash
-  docker compose stop sc-server
-  docker exec starconflict-mongo mongo --quiet cosmosim_root \
-    --eval 'db.accounts.update({}, {$set:{starterPackGiven:NumberInt(0)}}, {multi:true})'
+  ./sc.sh backup && docker compose stop sc-server
+  docker exec starconflict-mongo mongo --quiet cosmosim_root --eval \
+    "var ships=[\"Ship_Race1_L_T5_CraftUniq\",\"Ship_ST_Rank5\"]; var only=\"<login>\"; $(cat scripts/give-ships.js)"
   docker compose start sc-server
   ```
-
-  Use `{username:"<login>"}` instead of `{}` for one player. The pack
-  then also adds its credits/GS again, so set `./sc.sh starter 0 0` first
-  if balances should not grow.
 
 **Prices.** Shop prices are in the game data (`price`, `premiumPrice` in
 `cloud/data/store.xml`, generated from the `.lua` data). Edit the `.lua`

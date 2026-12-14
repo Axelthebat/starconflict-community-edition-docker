@@ -230,9 +230,10 @@ recompilar.
 - Todas as naves: `./sc.sh ships all` coloca no pacote inicial todas as
   naves de jogador da versão do jogo (~330: todas as `Ship_Race…` e a
   primeira nave de cada linha de evolução — ST premium, Ellydium, Salyut,
-  Helicon, UFO) e marca as contas existentes para receber o pacote de
-  novo no próximo login (`starterPackGiven = 0`). `./sc.sh ships default`
-  desfaz o pacote.
+  Helicon, UFO) para as contas novas, e coloca as que faltam direto em
+  cada conta existente (`scripts/give-ships.js`, com o servidor parado e
+  backup antes). `./sc.sh ships default` volta o pacote original; as naves
+  já dadas ficam.
 - Rank da conta ("clearance"): `./sc.sh rank 10`. O pacote inicial não
   consegue definir o rank, então o serviço `rules` (`scripts/rules.js`) sobe
   toda conta abaixo do mínimo a cada `RULES_INTERVAL` segundos; o jogador
@@ -255,7 +256,7 @@ recompilar.
 | Créditos / GS iniciais | `./sc.sh starter <créditos> <gs>` e depois `./sc.sh restart` | contas novas | `./sc.sh starter 0 0` |
 | Créditos / GS para todo mundo agora | `./sc.sh grant <créditos> <gs>` (só aumenta, nunca diminui) | contas existentes | restaurar um backup |
 | Saldo de um jogador | `./sc.sh money <login> <créditos> <gs>` | essa conta | rodar de novo |
-| Naves iniciais | `./sc.sh ships all` ou editar o `starter_pack.xml` (abaixo) | novas + existentes (no próximo login) | `./sc.sh ships default` |
+| Naves iniciais | `./sc.sh ships all` ou editar o `starter_pack.xml` (abaixo) | contas novas + existentes | `./sc.sh ships default` (só contas novas) |
 | Clearance (rank da conta) | `./sc.sh rank <n>` | todos, a cada `RULES_INTERVAL` s | `./sc.sh rank 0` (para de subir; não diminui) |
 | Inventário e materiais de fabricação | `./sc.sh items-x <fator>` | contas existentes, uma vez | restaurar um backup |
 
@@ -281,19 +282,17 @@ outro jeito de desfazer.
   `_Rank<N>` evoluem no jogo: dê o rank mais baixo.
 - `put_in_battle_slot="1"` coloca a nave num slot de batalha; mantenha
   isso na nave inicial original.
-- Contas existentes só recebem o pacote de novo se você marcar. Pare o
-  servidor, zere a marcação e suba de novo:
+- O pacote só vale quando a conta é **criada** (zerar o
+  `starterPackGiven` não reenvia). Para dar naves escolhidas a contas
+  existentes, pare o servidor e rode o `scripts/give-ships.js` com a sua
+  lista (`only` limita a um login):
 
   ```bash
-  docker compose stop sc-server
-  docker exec starconflict-mongo mongo --quiet cosmosim_root \
-    --eval 'db.accounts.update({}, {$set:{starterPackGiven:NumberInt(0)}}, {multi:true})'
+  ./sc.sh backup && docker compose stop sc-server
+  docker exec starconflict-mongo mongo --quiet cosmosim_root --eval \
+    "var ships=[\"Ship_Race1_L_T5_CraftUniq\",\"Ship_ST_Rank5\"]; var only=\"<login>\"; $(cat scripts/give-ships.js)"
   docker compose start sc-server
   ```
-
-  Use `{username:"<login>"}` no lugar de `{}` para um jogador só. O pacote
-  também soma os créditos/GS dele de novo, então rode
-  `./sc.sh starter 0 0` antes se os saldos não devem crescer.
 
 **Preços.** Os preços da loja estão nos dados do jogo (`price`,
 `premiumPrice` no `cloud/data/store.xml`, gerado a partir dos dados

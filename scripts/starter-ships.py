@@ -4,6 +4,7 @@
 Usage (inside the server container, game mounted at /opt/sc):
     starter-ships.py all       every player ship of this game build
     starter-ships.py default   only the original starter ship(s)
+    starter-ships.py list      print the player ships as a JS array (for give-ships.js)
 
 Player ships come from the <Vessel> entries of cloud/data/store.xml:
 - regular ships: "Ship_Race<N>_<class>_T<tier>..." ("_part" entries are parts);
@@ -55,6 +56,9 @@ def player_ships() -> list[str]:
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if mode == "list":
+        print("[" + ",".join(f'"{n}"' for n in player_ships()) + "]")
+        return 0
     if mode not in ("all", "default"):
         print(__doc__)
         return 1
