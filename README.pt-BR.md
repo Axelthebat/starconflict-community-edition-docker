@@ -228,8 +228,9 @@ recompilar.
   `cloud/data/starter_pack.xml` (o original fica como `.orig`). O arquivo
   também lista as naves iniciais (`<Vessel defName=…>`).
 - Todas as naves: `./sc.sh ships all` coloca no pacote inicial todas as
-  naves de jogador da versão do jogo (`<Vessel defName="Ship_Race…">` no
-  `store.xml`, ~300) e marca as contas existentes para receber o pacote de
+  naves de jogador da versão do jogo (~330: todas as `Ship_Race…` e a
+  primeira nave de cada linha de evolução — ST premium, Ellydium, Salyut,
+  Helicon, UFO) e marca as contas existentes para receber o pacote de
   novo no próximo login (`starterPackGiven = 0`). `./sc.sh ships default`
   desfaz o pacote.
 - Rank da conta ("clearance"): `./sc.sh rank 10`. O pacote inicial não

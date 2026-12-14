@@ -5,8 +5,12 @@ Usage (inside the server container, game mounted at /opt/sc):
     starter-ships.py all       every player ship of this game build
     starter-ships.py default   only the original starter ship(s)
 
-Player ships are the <Vessel defName="Ship_Race<N>_..."> entries of
-cloud/data/store.xml (bots use other names, "_part" entries are parts).
+Player ships come from the <Vessel> entries of cloud/data/store.xml:
+- regular ships: "Ship_Race<N>_<class>_T<tier>..." ("_part" entries are parts);
+- evolution lines (premium "ST", Ellydium "Race5", Salyut, Helicon, UFO...):
+  named "..._Rank<N>[_ROLE]"; only the first (lowest rank) ship of each line
+  is given, the rest is reached by evolving in game. Numeric suffixes such as
+  "_Rank10_7" are evolution branches and are skipped too.
 The <StarterPack> attributes (credits, goldCredits, ...) are kept.
 """
 import os
@@ -24,11 +28,29 @@ PLAYER_SHIP = re.compile(r"^Ship_Race\d+_[A-Za-z]+_T\d+")
 def player_ships() -> list[str]:
     with open(STORE, encoding="utf-8", errors="replace") as f:
         store = f.read()
-    names = re.findall(r'<Vessel\s+defName="([^"]+)"', store)
-    ships = sorted({n for n in names if PLAYER_SHIP.match(n) and "_part" not in n})
+    vessels = [dict(re.findall(r'(\w+)="([^"]*)"', a))
+               for a in re.findall(r"<Vessel\s+([^>]*)>", store)]
+    ships = set()
+    first_of_line: dict[str, tuple[int, str]] = {}
+    for v in vessels:
+        name = v.get("defName", "")
+        if "_part" in name:
+            continue
+        if PLAYER_SHIP.match(name):
+            ships.add(name)
+            continue
+        if not re.search(r"_Rank\d+", name):
+            continue  # bots and special entries
+        line = re.sub(r"_Rank\d+", "", name)
+        if re.search(r"_\d+$", line):
+            continue  # evolution branch, reached in game
+        rank = int(v.get("rank", "99") or 99)
+        if line not in first_of_line or rank < first_of_line[line][0]:
+            first_of_line[line] = (rank, name)
+    ships |= {name for _, name in first_of_line.values()}
     if not ships:
         sys.exit("no player ships found in store.xml")
-    return ships
+    return sorted(ships)
 
 
 def main() -> int:

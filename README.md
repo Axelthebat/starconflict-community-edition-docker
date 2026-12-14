@@ -222,7 +222,8 @@ edits only need `./sc.sh restart`, never a rebuild.
   `cloud/data/starter_pack.xml` (original kept as `.orig`). The file also
   lists the starting ships (`<Vessel defName=…>`).
 - All ships: `./sc.sh ships all` writes every player ship of the game build
-  (`<Vessel defName="Ship_Race…">` in `store.xml`, ~300) into the starter
+  (~330: every `Ship_Race…` ship plus the first ship of each evolution
+  line — premium ST, Ellydium, Salyut, Helicon, UFO) into the starter
   pack and marks existing accounts to receive the pack again on their next
   login (`starterPackGiven = 0`). `./sc.sh ships default` undoes the pack.
 - Account rank ("clearance"): `./sc.sh rank 10`. The starter pack cannot
