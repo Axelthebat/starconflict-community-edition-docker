@@ -1,302 +1,393 @@
 # Star Conflict — Unofficial Server in Docker
 
-**Unofficial Server.** A standalone Star Conflict server in Docker: the
-game's server-side applications under Wine plus native MongoDB/Redis next
-to them. Connect — and play without the official servers.
+**English** · [Português](README.pt-BR.md)
+
+A self-hosted Star Conflict server: the game's own server programs run
+under Wine in a container, next to MongoDB and Redis. One script,
+`./sc.sh`, downloads the game, configures, starts, and maintains it.
 
 > [!IMPORTANT]
-> The project is not affiliated with Gaijin. On October 9, 2026 Gaijin shut
-> down Star Conflict; the game lives on only through third-party unofficial
-> servers. Briefly, from Gaijin's notice:
+> Not affiliated with Gaijin. On October 9, 2026 Gaijin shut down Star
+> Conflict's official servers. Their notice, briefly:
 >
-> - you may use the server files, modify the game, and connect
->   to unofficial servers;
+> - you may use the server files, modify the game, and connect to
+>   unofficial servers;
 > - **monetization is forbidden**; a public server must be labelled
 >   **"Unofficial Server"**;
-> - do not enter your Gaijin account credentials on unofficial servers —
->   use any made-up login (the account is created automatically).
+> - never type your Gaijin account credentials on an unofficial server —
+>   use any made-up login (accounts are created automatically).
 >
-> Full text — at [star-conflict.com](https://star-conflict.com/ru/).
-> The repo contains **no game files** — only scripts and configs (license
-> below). Everyone takes the game files from their own Steam copy.
+> Full text at [star-conflict.com](https://star-conflict.com/ru/).
+> This repo contains **no game files**: everyone downloads them from Steam.
 
-## Status
+## Contents
 
-Verified manually:
+- [Quick start](#quick-start)
+- [Requirements](#requirements)
+- [Getting the game files](#getting-the-game-files)
+- [Connecting players](#connecting-players)
+- [Hosting: home, LAN, VPS and cloud](#hosting-home-lan-vps-and-cloud)
+- [Configuration (`.env`)](#configuration-env)
+- [`sc.sh` commands](#scsh-commands)
+- [Making changes](#making-changes)
+- [Debugging](#debugging)
+- [Troubleshooting](#troubleshooting)
+- [How it works](#how-it-works)
 
-| What | Status |
-|---|---|
-| All 17 services start, Hub applies `cloud.xml` | ✅ |
-| Registration/authorization, hangar, Mongo DB structure | ✅ |
-| Leaderboards (Redis) | ✅ services connect |
-| Client connection, battle entry, factions | ✅ |
-| Full battle via LAN-IP node | ✅ (guard patch `patch-security-check.py`) |
-| Full battle via white IP + DNAT (separate VPS, separate game host) | ✅ verified in prod 10.10.2026 |
+## Quick start
 
-If something is off — see [Diagnostics](#diagnostics) and open an issue
-with a log excerpt.
+```bash
+git clone https://github.com/Axelthebat/starconflict-community-edition-docker starconflict
+cd starconflict
+./sc.sh setup
+```
+
+`setup` asks a few questions and does everything else: finds or downloads
+the game, writes `.env`, builds the image and starts the server. Then:
+
+```bash
+./sc.sh status    # wait until "services ready: 17/17" (1-3 minutes)
+```
+
+In the game client: choose **server**, type the address `setup` showed,
+port **3801**, and any login/password (the account is created on first
+login).
 
 ## Requirements
 
-- Docker 24+ with compose plugin, ~15 GB disk (image + databases), 4+ GB RAM;
-- a Steam copy of the game of **the same build** as the clients (the
-  `star conflict` folder: Linux — `~/.steam/steam/steamapps/common/`,
-  macOS — `~/Library/Application Support/Steam/steamapps/common/`);
-- Linux x86_64 is the primary option (Wine without emulation, 2–3 min startup);
-  Mac ARM is experimental (emulation, ~5 min startup).
+- Linux x86_64 (recommended; macOS ARM works with emulation, slower).
+- Docker 24+ with the compose plugin.
+- 4+ GB RAM, ~20 GB disk (12 GB game + images + databases).
+- A Steam account with Star Conflict in its library (free).
+- **Kernel with `vsyscall=emulate`** — MongoDB 2.6 (the only version the
+  game's driver works with) crashes instantly without it on modern
+  kernels. `./sc.sh check` tests it and prints the fix. In short, on
+  Debian/Ubuntu:
 
-## Quick Start (local)
+  ```bash
+  echo 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT vsyscall=emulate"' \
+    | sudo tee /etc/default/grub.d/99-vsyscall.cfg
+  sudo update-grub && sudo reboot
+  ```
 
-```bash
-git clone <repo> starconflict && cd starconflict
-./scripts/sync-game.sh "<path to the star conflict folder in Steam>"
-cp .env.example .env
-docker compose build
-docker compose up -d
-docker compose logs -f sc-server   # wait for "mongo up" / "redis up" and Hub start
-```
+  Other distros: add `vsyscall=emulate` to `GRUB_CMDLINE_LINUX_DEFAULT` in
+  `/etc/default/grub`, regenerate the grub config, reboot.
 
-Readiness check (expect ~17):
+## Getting the game files
 
-```bash
-L=/opt/wineprefix/drive_c/users/root/AppData/Local/Targem/StarConflict/cloud/Hub/logs
-docker exec starconflict-server sh -c "grep -c 'registered itself' $L/hub_*.log"
-```
+The server needs the `cloud/`, `data/` and `sys_data/` folders of the
+**same game build** your players use. Three ways:
 
-Client (the Windows build from the same Steam): on the login screen pick
-**localhost** and enter any login/password. No account exists yet —
-one is created automatically.
+1. **`./sc.sh download`** (recommended, no desktop needed). Uses SteamCMD
+   (installed, or automatically in a container) and downloads ~12 GB into
+   `./game`. It asks for your Steam password and Steam Guard code once;
+   later runs reuse the session. Run it again to update the game.
+2. **Existing Steam install:** set `GAME_DIR` in `.env` to the
+   `star conflict` folder (e.g. `~/.steam/steam/steamapps/common/star conflict`).
+   `setup` finds it automatically. No copy, no extra disk.
+3. **Copy:** `./scripts/sync-game.sh "<star conflict folder>"` copies only
+   what the server needs into `./game`.
 
-## Dedicated Server (Linux)
-
-The server always runs in **bridge mode** (no `network_mode: host`). The
-container publishes its ports to the host; a reverse proxy / iptables DNAT
-on the host forwards the public IP to the published ports. Inside the
-container `SERVER_HOST` resolves to `127.0.0.1` via Docker `extra_hosts`,
-so the 16 child services reach Hub at `cloud.xml`'s address through
-loopback.
+Manual SteamCMD command, if you need it (also how players can download
+the Windows client on Linux):
 
 ```bash
-# .env on the server:
-SERVER_HOST=<white IP the clients connect to>
-PATCH_SECURITY=1
-# launch:
-docker compose up -d --build
+steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir ~/starconflict \
+  +login <steam_login> +app_update 212070 validate +quit
 ```
 
-On the host (iptables), DNAT **TCP+UDP** `3800–3830`, `3850`, `35000–35099`,
-`9000–9010` from the public IP to the host's published ports
-(`0.0.0.0:3850` → container), plus MASQUERADE/SNAT for the return path.
-Otherwise the dedi's replies go to the client straight from the game
-machine's IP instead of the white one, and the client drops them. The client
-connects via the **server** entry: `white-IP:3850`.
+> Steam Guard tip: if SteamCMD keeps saying `Two-factor code mismatch`,
+> type everything in one line at the `Steam>` prompt right after a fresh
+> code appears: `login <user> <password> <code>`.
 
-If the game and client are on the same machine, leave
-`SERVER_HOST=127.0.0.1` and pick "localhost" in the game client — no DNAT
-needed, Docker's port publishing handles it.
+## Connecting players
 
-Game-machine firewall: allow the same ranges (TCP+UDP).
-Do not expose `27017`, `6379`, `2222` on the public interface.
-The client must be the same build as the files in `game/`.
+Login screen of the game client:
 
-## Playing over the Internet/VPN (server behind NAT, separate reverse proxy)
+| Where the player is | Choose | Address | Port |
+|---|---|---|---|
+| Same PC as the server | **localhost** (or **server** `127.0.0.1`) | — | 3801 |
+| Same home network | **server** | server's LAN IP | **3801** |
+| Internet | **server** | server's public/VPN IP | **3801** |
 
-The dedi used to crash when the node address wasn't a real local address —
-i.e. when we fooled it with an address not actually present on the machine.
-With a genuine address (loopback or the machine's own IP) it starts fine.
-In the spoofed case, the global crypto object inside `RakNet::InitializeSecurity`
-stayed zeroed and the first indirect call through it killed the process.
-Fixed by the guard in `scripts/patch-security-check.py` (v2.4, applied from
-`entrypoint.sh` when `PATCH_SECURITY=1`): a null pointer is substituted with
-the worker of the branch a real battle uses (values observed by reading the
-memory of a live loopback battle), the stdcall stack is cleaned, and execution
-resumes past the patched spot.
-Verified 10.10.2026: a full battle via `server <LAN-IP>:3850` with
-`SERVER_HOST=<LAN-IP>` and via white IP with DNAT with
-`SERVER_HOST=<white IP>` — `m_numSession`, `started at port 35000`,
-`starting level`, the battle plays to the end, no dumps. In loopback mode
-the guard never fires at all (1:1 behavior).
+- Port **3801** is the LoadBalancer, where clients log in. Port 3850 is
+  the Hub (internal); a client pointed at 3850 connects but gets
+  "general error" after a few seconds.
+- The client must be the same build as the server's game files.
+- Linux players: the Windows client works with Proton/Wine (Heroic,
+  Lutris, Steam "non-Steam game"), launching `win64/game.exe`.
 
-Fallback path without binary patches (DNAT of outgoing loopback traffic on the player's side):
+## Hosting: home, LAN, VPS and cloud
 
-- on the server `SERVER_HOST=127.0.0.1`, plain bridge launch;
-- on the VPS/proxy — DNAT the ranges from the section above to the game
-  host's VPN-IP (TCP+UDP) + SNAT/MASQUERADE for the return path;
-- the player enters the VPS white IP on the login screen (Hub is reachable
-  directly), and for battle/chat DNATs outgoing loopback traffic (root-only Linux):
+`SERVER_HOST` in `.env` is the address the server hands to clients for the
+hangar and for battles, so it must be the address **players** reach:
 
-```bash
-iptables -t nat -A OUTPUT -d 127.0.0.1 -p udp -m multiport \
-    --dports 3815,3800:3830,3850,9000:9010,35000:35099 \
-    -j DNAT --to-destination <white-VPS-IP>
-```
+| Scenario | `SERVER_HOST` | Network |
+|---|---|---|
+| Play on the same PC | `127.0.0.1` | nothing to open |
+| LAN party | LAN IP of the server | allow the ports in the server's firewall |
+| Internet from home | public IP | forward the ports on the router |
+| VPS / cloud VM | the VM's public IP | open the ports in the provider firewall |
+| VPN (Tailscale, ZeroTier…) | the server's VPN IP | nothing to open |
 
-and the same for `-p tcp`.) Verified:
-queue, matchmaking and a full battle work through such a chain.
+Ports to open/forward, **TCP and UDP**:
 
-## Configuration
+| Ports | Service |
+|---|---|
+| `3801` (inside `3800–3830`) | LoadBalancer — client login |
+| `3800–3830` | other services (Shard `3802`, Chat `3815`, …) |
+| `3850` | Hub |
+| `35000–35099` | battles (one port per running battle) |
+| `9000–9010` | spare service ports |
 
-### `.env`
+Never expose `27017` (MongoDB), `6379` (Redis) or `2222` (Hub console):
+they are bound to `127.0.0.1` on purpose.
+
+### Cloud notes (verified on Google Cloud)
+
+- Use a regular VM, **not spot/preemptible**: those are deleted on
+  preemption, game files and database included.
+- Reserve a **static IP**, otherwise `SERVER_HOST` breaks on reboot.
+- e2-standard-4 (4 vCPU, 16 GB) is comfortable; 2 vCPU / 8 GB works for a
+  few players.
+- The VPC MTU is 1460: keep `DOCKER_MTU=1460` (the default). With 1500,
+  large replies are silently dropped.
+- Debian 12 images need the `vsyscall=emulate` step above.
+- Firewall rule example (GCP):
+
+  ```bash
+  gcloud compute firewall-rules create sc-server-game --network=default \
+    --direction=INGRESS --target-tags=sc-server --source-ranges=0.0.0.0/0 \
+    --allow=tcp:3800-3830,udp:3800-3830,tcp:3850,udp:3850,tcp:35000-35099,udp:35000-35099,tcp:9000-9010,udp:9000-9010
+  ```
+
+### Behind a reverse proxy / DNAT
+
+If the public IP is on another machine (VPS in front of a home server),
+DNAT the ports above (TCP+UDP) to the game host **plus SNAT/MASQUERADE**
+for the return path, and set `SERVER_HOST` to the public IP. Without SNAT,
+battle replies leave from the wrong IP and the client drops them.
+
+## Configuration (`.env`)
+
+`./sc.sh setup` creates it; edit by hand and apply with `./sc.sh restart`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SERVER_HOST` | `127.0.0.1` | Address the server gives to the client (Hub, battles). For other PCs — LAN/white IP |
-| `SERVER_PORT` | `3850` | Hub port |
-| `SSH_PASSWD` | `hub1234` | Hub SSH console password (port 2222, localhost only). Short and simple — 2015-era engine |
-| `PATCH_SECURITY` | `0` | `1` — null-call guard in `DedicatedServer.exe`. Required when the node ≠ `127.0.0.1` |
+| `SERVER_HOST` | `127.0.0.1` | Address players reach (see [Hosting](#hosting-home-lan-vps-and-cloud)) |
+| `SERVER_PORT` | `3850` | Hub port (players do not type it) |
+| `GAME_DIR` | `./game` | Folder with the game files |
+| `DOCKER_MTU` | `1460` | Container network MTU; must not exceed the host's |
+| `SSH_PASSWD` | empty = random | Hub console password; short, letters/digits only |
+| `PATCH_SECURITY` | `0` | Old-build battle guard; build 1.99.0.167303 does not need it |
 
-### Ports
+## `sc.sh` commands
 
-| Ports | Who | Why |
+| Command | What it does |
+|---|---|
+| `setup` | Guided first setup (game files, `.env`, build, start) |
+| `download [login]` | Download/update the game with SteamCMD |
+| `check` | Checks Docker, kernel, game files, `.env` |
+| `up` / `down` / `restart` | Start / stop / restart |
+| `status` | Containers, services ready (17 = ok), login address |
+| `logs [name]` | Follow logs: container, or `hub`, `lb`, `shard`, `auth`, `mm`, `dedi`, any name part |
+| `console` | Hub SSH console (`help`, `uptime`, `enterMaintenanceMode 5`, `quit`) |
+| `money <login> <credits> [gold]` | Set one account's credits/GS |
+| `starter <credits> [gold]` | What **new** accounts start with |
+| `grant <credits> [gold]` | Raise **all** accounts to at least these values |
+| `items-x <factor>` | Multiply item and material amounts of all accounts |
+| `backup` / `restore <dir>` | Database dump into `./backups/` / restore |
+| `reset` | Wipe all accounts and progress (asks first) |
+| `debug on\|off` | Battle-server protocol logs |
+| `build` | Rebuild the image |
+
+Commands that change all accounts (`grant`, `items-x`) back up the
+database first and restart the server, because online accounts live in
+memory and would be written back with old values.
+
+## Making changes
+
+Game files are mounted into the container (not copied into the image), so
+edits only need `./sc.sh restart`, never a rebuild.
+
+### Economy and accounts
+
+- One player: `./sc.sh money <login> 2000000000 500000000`.
+- Everyone: `./sc.sh grant …`, `./sc.sh items-x 2`.
+- New players: `./sc.sh starter 2000000000 500000000` edits
+  `cloud/data/starter_pack.xml` (original kept as `.orig`). The file also
+  lists the starting ships (`<Vessel defName=…>`).
+- Keep values ≤ 2 147 483 647: the client UI may show bigger numbers wrong.
+- Anything else in an account: MongoDB at `127.0.0.1:27017`, database
+  `cosmosim_root`, collection `accounts` (any MongoDB GUI, or
+  `docker exec -it starconflict-mongo mongo cosmosim_root`). Useful fields:
+  `credits`, `goldCredits`, `tokenCredits`, `items[].amount`,
+  `craftResources`, `vessels`, `accountRank`, `raceRep`, `premiumTill`.
+  Stop the server first (`docker compose stop sc-server`) or your change
+  may be overwritten.
+
+### Matchmaker and bots
+
+Everything is in `cloud/data/default_platform_config.lua` (details in the
+game's `docs/matchmaking.md`). The server is almost always in low-online
+mode (`queuesConfigLo`, `mm_lowOnlineLo = 250`): edit the **Lo** queues.
+
+- 1 player vs 7 bots: `special = { one_against_all = 1, botsCount = 7 }`.
+- Bots per queue: `botsCount` in the queue's `special` (0..31, overrides
+  the global `cvars.mm_botsCount = 6`).
+- Solo start in any mode: `minPlayers = 1` + `botsCount = N`.
+
+### Game data (ships, shop, quests)
+
+Data lives in `.lua` files that the client and the battle server read
+directly; the other services read `.xml` generated from them. After
+changing lua **data** (not configs), regenerate with Mongo running:
+
+```bash
+./scripts/prepare-shared.sh
+```
+
+### Per-service settings
+
+`cloud/data/*.cfg` (one per service, plus `common.cfg` for all). Put your
+overrides in the matching `*_local.cfg` so game updates do not overwrite
+them. `cloud.xml`, `common_local.cfg` and `hub_local.cfg` are rewritten on
+every start from `.env` — do not edit those.
+
+### Updating the game
+
+```bash
+./sc.sh download && ./sc.sh restart
+```
+
+Players must update their client to the same build.
+
+## Debugging
+
+### Is it up?
+
+`./sc.sh status` → `services ready: 17/17`. Fewer after 3 minutes: read
+`./sc.sh logs` and `./sc.sh logs hub`.
+
+### Logs
+
+All service logs are inside the container in
+`/opt/wineprefix/drive_c/users/root/AppData/Local/Targem/StarConflict/cloud/Hub/logs/`:
+
+| Log | `./sc.sh logs …` | Look here for |
 |---|---|---|
-| `3850` TCP/UDP | Hub | Client login, node management |
-| `3800–3830` TCP/UDP | LoadBalancer `3801`, Shard `3802`, Chat `3815`, other services | Internal + client connects |
-| `35000–35099` TCP/UDP | DedicatedServer (`net_gamePort=35000`, then `net_autoGamePort` takes free ones) | **Battles. Without this range — "network error" on battle entry** |
-| `9000–9010` | Other services (a listener seen on `9001`) | Spare |
-| `2222` (localhost only) | Hub SSH console | Server commands |
-| `27017`, `6379` (localhost only) | MongoDB, Redis | Databases; don't expose |
+| `hub_<date>.log` | `hub` | services registering, client connections |
+| `*_loadbalancer_*.log` | `lb` | login entry |
+| `*_authenticator_*.log` | `auth` | login/password |
+| `*_shard_*.log` | `shard` | accounts, purchases, database |
+| `*_matchmaker_*.log` | `mm` | queues, battle creation |
+| `<date>/dediserver<N>.log` | `dedi` | a battle: map, mode, players, port |
 
-### Files and scripts
+Client logs: `%LOCALAPPDATA%\Targem\StarConflict\logs\<date>\` on Windows,
+the same path inside the Wine/Proton prefix on Linux
+(`drive_c/users/steamuser/AppData/Local/…` for Proton). `game.net.log`
+shows every connection and request.
 
-| Path | What |
+### Battle protocol logs
+
+```bash
+./sc.sh debug on     # next battles log RakNet packets, snapshots, cloud messages
+./sc.sh logs dedi
+./sc.sh debug off
+```
+
+### Network captures
+
+On the server host (battle traffic is encrypted by the engine, but timing
+and sizes are visible):
+
+```bash
+sudo tcpdump -Z root -i any -n -w login.pcap 'port 3801 or port 3850'
+sudo tcpdump -Z root -i any -n -w battle.pcap 'udp portrange 35000-35099'
+```
+
+(`-Z root` lets tcpdump write into your home folder.)
+
+### Database
+
+```bash
+docker exec -it starconflict-mongo mongo cosmosim_root
+> db.accounts.find({}, {username:1, credits:1, goldCredits:1})
+```
+
+## Troubleshooting
+
+| Symptom | Cause → fix |
 |---|---|
-| `Dockerfile` | Debian + Wine (no game files — builds in seconds) |
-| `entrypoint.sh` | Checks `./game`, runtime-patches `.exe`, patches `cloud.xml`, generates `common_local.cfg` / `hub_local.cfg`, waits for databases, starts Hub |
-| `docker-compose.yml` / `docker-compose.prod.yml` | Databases + server / override for a Linux host (databases on 127.0.0.1) |
-| `scripts/sync-game.sh` | Copies `cloud/ + data/ (~11 GB) + sys_data/` from Steam into `./game/` |
-| `scripts/patch-addr-assert.py` | One-byte patch of engine `.exe`s (details below), idempotent |
-| `scripts/patch-security-check.py` | Null-call guard in `DedicatedServer.exe` for node ≠ `127.0.0.1` (`PATCH_SECURITY=1`), idempotent |
-| `scripts/patch-ssh-check.py` | Skips the spurious `RSA_check_key` self-test failure in `Hub.exe` (SSH console on 2222), idempotent |
-| `scripts/patch-node-check.py` | Skips Hub's `gethostbyname(gethostname())` "my node" match failure under Wine (`there is no my node in xml`), idempotent |
-| `scripts/prepare-shared.sh` | Equivalent of the developers' `prepare_shared.bat` |
-| `scripts/hub-console.sh` | Hub SSH console login (see status below) |
-| `./game/` | Copy of the game files: mounted into the container, in neither git nor the image |
-
-## Matchmaker and bot setup
-
-Everything is in `game/cloud/data/default_platform_config.lua` (the file is
-visible to the container right away — edit locally, apply with
-`docker compose restart sc-server`, no rebuild needed). Details — in
-`docs/matchmaking.md` inside the game folder.
-The server is almost always in low-online mode (`queuesConfigLo`,
-`mm_lowOnlineLo = 250`), edit the Lo queues specifically.
-
-- "One against all" (Bug in the anthill): `special = { one_against_all = 1,
-  botsCount = 7 }` — 1 player vs 7 bots, starts solo.
-- More/fewer bots: `botsCount` in the queue's `special` (0..31, takes priority
-  over global `cvars.mm_botsCount = 6`). This repo's arcade queues already
-  set `botsCount = 8`.
-- Solo start in another mode: `minPlayers = 1` + `botsCount = N` in `special`.
-
-## Regenerating server xml
-
-Per the developers' instructions: when lua **data** changes (ships, shop,
-quests — not configs!), run `pc\cloud\prepare_shared.bat` with Mongo up.
-Here: `./scripts/prepare-shared.sh` (the same inside the container,
-changes are written straight into the mounted `./game/`). On stock files
-everything is already in sync.
-
-## Server console
-
-The Hub has a console (`help`, `status`, `enterMaintenanceMode <min>`,
-`leaveMaintenanceMode`, `quit`, ...) and two ways to reach it:
-
-- `docker attach` — **doesn't work**: the Hub writes/reads through the Windows console
-  (conhost), not Unix stdin/stdout;
-- SSH to `127.0.0.1:2222` (`scripts/hub-console.sh`, password `SSH_PASSWD`
-  from `.env`) — works. Notes:
-  - the entrypoint applies `scripts/patch-ssh-check.py` (one NOP skipping
-    the spurious `RSA_check_key` self-test failure in `Hub.exe`, same class
-    of fix as the other runtime patches — without it the Hub logs
-    `failed to load matching RSA host keys` and never listens on 2222);
-  - the Hub's SSH is 2015-era (`diffie-hellman-group1-sha1`, `ssh-rsa`,
-    `aes128-cbc`, `hmac-sha1`) — modern clients need these explicitly
-    enabled, `hub-console.sh` already passes the right `-o` options;
-  - about half of the handshakes fail client-side with
-    `key bits do not match`: the old server sometimes offers a DH key with
-    <512 significant bits, which modern OpenSSH rejects — `hub-console.sh`
-    retries automatically (usually 1–2 attempts are enough);
-  - single command: `scripts/hub-console.sh` drops into the console;
-    non-interactive: `scripts/hub-console.sh "uptime"` (note: not every
-    name from the old docs exists — e.g. `status` returns failure;
-    `help`, `uptime`, `enterMaintenanceMode` are verified).
-
-Stop/restart via compose works as usual.
-
-## Useful
-
-- Service logs:
-  `docker exec starconflict-server ls /opt/wineprefix/drive_c/users/root/AppData/Local/Targem/StarConflict/cloud/Hub/logs/`
-- Manual DB edits (gold, premiums etc. — as in the developers' instructions):
-  Mongo on `127.0.0.1:27017`, database `cosmosim_root`, collection `accounts`.
-- Progress reset: `docker compose down -v` (equivalent of deleting
-  `%LOCALAPPDATA%/Targem/StarConflict/cloud/mongodb/data`).
-- `cloud.xml` is patched on every start from `SERVER_HOST/SERVER_PORT` —
-  don't edit by hand.
-
-## Diagnostics
-
-| Symptom | Cause and fix |
-|---|---|
-| `there is no my node in xml`, Hub keeps restarting | Hub's local-interface match under Wine misfires — entrypoint now applies
-  `scripts/patch-node-check.py` to skip it. If it still happens, make sure
-  `extra_hosts` in `docker-compose.yml` resolves `SERVER_HOST` to
-  `127.0.0.1` inside the container. |
-| Battle entry — "network error", dedi started and died | Battle port range not forwarded. On the host: TCP+UDP DNAT `3800–3830`,
-  `3850`, `35000–35099`, `9000–9010` from the public IP to the host's
-  published ports, plus MASQUERADE/SNAT for the return path. |
-| Dedi crashes at battle start, fresh `.dmp` in `Hub/dediserver_exceptions/` | Guard not applied: check `PATCH_SECURITY=1` and the `DedicatedServer.exe patched`/`already-patched` line in container logs |
-| `Aggregate: !ok`, `FailedToParse: 'cursor' option is required` | Database newer than 3.4. You need `mongo:2.6` (same version as shipped with the game) |
-| `InvalidNamespace: system.indexes` | Same cause — only `mongo:2.6` |
-| `int 3` / `Unhandled exception 0x80000003` on `.exe` start | Broken runtime patch? Check the `patch addr-assert` output in container logs |
-| Client doesn't connect at all | 1) Hub up? (registration counter ~17) 2) firewall 3) client set to **server**, not localhost 4) client build = `game/` build |
+| `starconflict-mongo` restarting, exit code **139** | Kernel without vsyscall emulation → [Requirements](#requirements) |
+| Client: "general error" a few seconds after connecting | Wrong port: use **3801**, not 3850 |
+| Client connects, then times out on login over the internet | MTU too high → `DOCKER_MTU=1460`, `docker compose down && ./sc.sh up` |
+| Server container restarting, last log line is a `patch …` | Old repo version; this one warns and continues. Update the repo |
+| `services ready` stuck below 17 | `./sc.sh logs hub`; Mongo up? (`docker ps`) |
+| `there is no my node in xml`, Hub restarts | node-check patch did not match this build → open an issue with the Hub version line |
+| Battle entry: "network error" | Ports `35000–35099` (TCP+UDP) not open/forwarded |
+| Battle server crashes at start, `.dmp` in `Hub/dediserver_exceptions/` | Try `PATCH_SECURITY=1` (older builds) |
+| `FailedToParse: 'cursor' option is required` / `InvalidNamespace: system.indexes` | MongoDB newer than 2.6 — only `mongo:2.6` works |
+| `int 3` / `0x80000003` when a service starts | addr-assert patch missing → check `patch addr-assert` in `./sc.sh logs` |
+| Money/items change does not show | The player was online → use `./sc.sh grant/items-x` or restart, then log in again |
+| SteamCMD `No subscription` | Add Star Conflict to that Steam account's library first |
 
 ## How it works
 
-- The server `.exe`s are 32-bit Windows binaries. Wine runs them in the
-  container; the Hub itself raises the other 16 services per `cloud/data/cloud.xml`.
-- The stock `mongod.exe` 2.6 crashes under Wine (`FileAllocator`, assertion
-  `file_allocator.cpp:92` — verified on `Z:\`, `C:\`, with `--noprealloc`),
-  hence native `mongo:2.6` and `redis:7-alpine` containers next to it.
-  The mongo version is critical: the 2015-era driver sends `aggregate` without
-  `cursor` (on 3.6+ — `FailedToParse`, dead queue/clans/factions; proven
-  with a sniffer) and creates indexes by writing to `system.indexes` (on 4.2+ —
-  `InvalidNamespace`).
-- `patch-addr-assert.py`: the engine's Kernel_Memory reserves a `VirtualAlloc`
-  pool at an unaligned address and demands exactly the requested address back,
-  else it hits `int3`. Windows returns as-is, Wine rounds to 64K — without the
-  patch every `.exe` crashes. The patch swaps `int3` for `nop`, and the engine
-  uses the actually allocated base. Found by disassembling,
-  confirmed with registers in winedbg.
-- `patch-security-check.py`: guard around the null call in the crypto
-  initializer (the global crypto object stays zeroed when the node address
-  is spoofed — its factory never runs). Two call sites are rerouted through
-  code caves: a null pointer is substituted with the worker of the branch a
-  real battle uses (values observed by reading a live loopback battle's
-  memory), the stdcall stack is cleaned, and execution resumes past the
-  patched bytes. Patterns are strict (single match), application is
-  idempotent.
-- `patch-ssh-check.py`: one `jne` → NOPs after `RSA_check_key` in the SSH
-  host-key loader of `Hub.exe`. Under Wine the self-test fails on a valid
-  pair (`failed to load matching RSA host keys`, no listener on 2222);
-  the pair itself is fine (handshake signatures verify, password auth
-  works), only the check misfires. Found by disassembling, bisected to a
-  single jump, verified end-to-end (`help`/`status` over SSH).
-- `patch-node-check.py`: NOP `test al,al / je fail` at Hub's node-check call
-  site (VA 0x40dad7). Under Wine `gethostbyname(gethostname())` never sees
-  `SERVER_HOST` (`there is no my node in xml`, endless Init loop); skipping
-  the match lets the node entry from `cloud.xml` be used as-is.
-- The entrypoint patches the engine `.exe`s at runtime (addr-assert,
-  security-check, ssh-keycheck, node-check) and starts Hub.
+- The server `.exe`s are 32-bit Windows programs. Wine runs them in the
+  container; the Hub starts the other 16 services listed in
+  `cloud/data/cloud.xml` and, per battle, a `DedicatedServer.exe`
+  (`-cloudAddr … -hub <host>:3850 -gsid <session> -regionId 1`), which
+  listens on UDP `35000+` (RakNet, encrypted).
+- MongoDB and Redis run natively next to it. The bundled `mongod.exe` 2.6
+  crashes under Wine (`FileAllocator`, `file_allocator.cpp:92`), and the
+  game's 2015 driver needs exactly 2.6: it sends `aggregate` without
+  `cursor` (3.6+ → `FailedToParse`) and creates indexes through
+  `system.indexes` (4.2+ → `InvalidNamespace`).
+- The entrypoint applies small runtime patches to the `.exe`s (idempotent,
+  strict single-match patterns; a non-matching patch now only warns):
+  - `patch-addr-assert.py`: the engine reserves a `VirtualAlloc` pool at an
+    unaligned address and demands exactly that address back, else `int3`.
+    Wine rounds to 64K, so every `.exe` would crash; the patch turns that
+    `int3` into `nop`.
+  - `patch-ssh-check.py`: skips a spurious `RSA_check_key` self-test
+    failure in `Hub.exe` under Wine so the SSH console on 2222 listens.
+  - `patch-node-check.py`: skips Hub's `gethostbyname(gethostname())`
+    "my node" match, which never sees `SERVER_HOST` under Wine.
+  - `patch-security-check.py` (only with `PATCH_SECURITY=1`): guard for a
+    null call in the battle server's crypto init that older builds hit
+    when the node address was not local.
+- It also rewrites `cloud.xml` (node address = `SERVER_HOST:SERVER_PORT`),
+  `common_local.cfg` (database hosts) and `hub_local.cfg` (SSH console) on
+  every start, waits for MongoDB/Redis and starts the Hub.
 
+### Hub console
 
-## Limitations and rules
+`./sc.sh console` (SSH to `127.0.0.1:2222`, password in `SSH_PASSWD` or
+shown in `./sc.sh logs`). The Hub's SSH is 2015-era; the script enables
+the legacy algorithms and retries the frequent `key bits do not match`
+handshake failure. `docker attach` does not work (the Hub uses the Windows
+console). Verified commands: `help`, `uptime`, `enterMaintenanceMode <min>`,
+`quit`.
 
-- Non-commercial use only; label a public server **"Unofficial Server"**.
-- The repo has no game files — everyone uses their own Steam copy.
+### Files
+
+| Path | What |
+|---|---|
+| `sc.sh` | The helper script |
+| `Dockerfile` | Debian + Wine, no game files (builds in seconds) |
+| `entrypoint.sh` | Patches, config generation, waits for DBs, starts the Hub |
+| `docker-compose.yml` | MongoDB 2.6 + Redis + server |
+| `docker-compose.prod.yml` | Override: databases on `127.0.0.1` for host networking setups |
+| `scripts/` | Patches, `sync-game.sh`, `prepare-shared.sh`, `hub-console.sh` |
+
+## Rules
+
+- Non-commercial only; label a public server **"Unofficial Server"**.
+- No game files in this repo — everyone uses their own Steam download.
 - Use at your own risk (see Gaijin's notice of 09.10.2026).
 
 ## License
 
-Repo scripts and configs — MIT (see `LICENSE`). Star Conflict game files,
-name and assets belong to Gaijin/StarGem and are not covered by MIT.
+Scripts and configs: MIT (see `LICENSE`). Star Conflict game files, name
+and assets belong to Gaijin/StarGem and are not covered by the MIT license.

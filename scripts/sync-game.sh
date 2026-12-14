@@ -29,4 +29,4 @@ rsync -a --delete "$SRC/sys_data/" "$DST/sys_data/"
 
 echo "--- result ---"
 du -sh "$DST"/* | sort
-echo "OK. Дальше: cp .env.example .env, правь SERVER_HOST, затем docker compose build && docker compose up"
+echo "OK. Next: set GAME_DIR=./game in .env (or run ./sc.sh setup), then ./sc.sh up"

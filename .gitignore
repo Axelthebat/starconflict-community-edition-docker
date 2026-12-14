@@ -6,3 +6,6 @@ game/
 
 # captured traffic and RE dumps
 re-tmp/
+
+# ./sc.sh backup output
+backups/

@@ -1,5 +1,9 @@
+name: starconflict
+
 services:
   mongo:
+    # The game's 2015-era driver only works with MongoDB 2.6 (see README).
+    # On modern kernels this image needs the host booted with vsyscall=emulate.
     image: mongo:2.6
     container_name: starconflict-mongo
     command: ["mongod", "--bind_ip", "0.0.0.0", "--smallfiles"]
@@ -7,6 +11,16 @@ services:
       - mongo-data:/data/db
     ports:
       - "127.0.0.1:27017:27017"
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: starconflict-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
     restart: unless-stopped
 
   sc-server:
@@ -21,42 +35,42 @@ services:
       MONGO_PORT: 27017
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      SSH_PASSWD: ${SSH_PASSWD:-hub1234}
+      SSH_PASSWD: ${SSH_PASSWD:-}
       PATCH_SECURITY: ${PATCH_SECURITY:-0}
       WINEDEBUG: ${WINEDEBUG:--all}
-    # SERVER_HOST -> 127.0.0.1 inside the container so the 16 child services
-    # can reach Hub at cloud.xml's address via loopback; the reverse proxy /
-    # iptables DNAT on the host forwards the public IP to the published port.
+    # Only has an effect when SERVER_HOST is a hostname: Docker maps names,
+    # not IPs. With an IP the child services reach the Hub through it.
     extra_hosts:
       - "${SERVER_HOST:-127.0.0.1}:127.0.0.1"
     depends_on:
       - mongo
       - redis
     ports:
-      - "${SERVER_PORT:-3850}:3850/tcp"
-      - "${SERVER_PORT:-3850}:3850/udp"
+      # 3801 = LoadBalancer = the port players type in the game client.
       - "3800-3830:3800-3830/tcp"
       - "3800-3830:3800-3830/udp"
+      # 3850 = Hub (services, battle servers).
+      - "${SERVER_PORT:-3850}:3850/tcp"
+      - "${SERVER_PORT:-3850}:3850/udp"
+      # Battles (one port per running battle).
       - "35000-35099:35000-35099/tcp"
       - "35000-35099:35000-35099/udp"
       - "9000-9010:9000-9010/tcp"
       - "9000-9010:9000-9010/udp"
+      # Hub SSH console, local only.
       - "127.0.0.1:2222:2222/tcp"
     volumes:
       - sc-logs:/logs
-      - ./game:/opt/sc
+      - ${GAME_DIR:-./game}:/opt/sc
     stdin_open: true
     restart: unless-stopped
 
-  redis:
-    image: redis:7-alpine
-    container_name: starconflict-redis
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis-data:/data
-    ports:
-      - "127.0.0.1:6379:6379"
-    restart: unless-stopped
+networks:
+  default:
+    driver_opts:
+      # Must not exceed the host's MTU. 1460 fits Google Cloud and most
+      # VPS/home links; raise to 1500 only if you know your network.
+      com.docker.network.driver.mtu: "${DOCKER_MTU:-1460}"
 
 volumes:
   mongo-data:
