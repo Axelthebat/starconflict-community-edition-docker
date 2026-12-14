@@ -200,7 +200,7 @@ battle replies leave from the wrong IP and the client drops them.
 | `items-x <factor>` | Multiply item and material amounts of all accounts |
 | `rank <n>` | Minimum account rank ("clearance") for everyone, new accounts included; `0` = off |
 | `ships all\|default` | The best 250 player ships (crafted and premium first) for new **and** existing accounts / back to the original starter ship |
-| `shop cheap [n]` | Every shop price (credits and GS, evolution upgrades included) to `n`, default 1 |
+| `shop cheap [n]` | Every shop price (credits and GS, evolution upgrades included) to `n`, default 1; ships only if premium or craftable |
 | `shop freecraft` | Every crafting recipe known by everyone, no ship/research requirement, costs 0 |
 | `shop caps <x>` | Material stock limits × `x` (default 100) |
 | `shop restore` | Original `store.xml` (prices, recipes, limits) |

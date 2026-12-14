@@ -3,7 +3,8 @@
 
 Usage (inside the server container, game mounted at /opt/sc):
     store-tool.py cheap [price]   every shop price (credits and GS) above
-                                  <price> becomes <price> (default 1)
+                                  <price> becomes <price> (default 1);
+                                  ships only if premium or craftable
     store-tool.py restore         original prices (store.xml.orig)
     store-tool.py caps <factor>   multiply every material's per-player
                                   stock limit (playerStockLimit)
@@ -40,10 +41,19 @@ def cheap(limit: int) -> None:
     with open(STORE, encoding="utf-8") as f:
         store = f.read()
     changed = 0
+    # Regular ships keep their price; premium and craftable ones get cheap.
+    keep = set()
+    for attrs in re.findall(r"<Vessel\s+([^>]*)>", store):
+        a = dict(re.findall(r'(\w+)="([^"]*)"', attrs))
+        if a.get("isPremium") != "1" and a.get("craftable") != "1":
+            keep.add(a.get("defName"))
 
     def fix_item(m: re.Match) -> str:
         nonlocal changed
         tag = m.group(0)
+        name = re.search(r'\sdefName="([^"]+)"', tag)
+        if name and name.group(1) in keep:
+            return tag
         for attr in PRICE_ATTRS:
             def lower(a: re.Match) -> str:
                 nonlocal changed

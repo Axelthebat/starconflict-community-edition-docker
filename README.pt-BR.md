@@ -205,7 +205,7 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `items-x <fator>` | Multiplica itens e materiais de todas as contas |
 | `rank <n>` | Rank mínimo de conta ("clearance") para todos, inclusive contas novas; `0` = desligado |
 | `ships all\|default` | As 250 melhores naves de jogador (fabricáveis e premium primeiro) para contas novas **e** existentes / volta à nave inicial original |
-| `shop cheap [n]` | Todos os preços da loja (créditos e GS, inclusive upgrades de evolução) para `n`, padrão 1 |
+| `shop cheap [n]` | Todos os preços da loja (créditos e GS, inclusive upgrades de evolução) para `n`, padrão 1; naves só se premium ou fabricável |
 | `shop freecraft` | Todas as receitas de fabricação liberadas para todos, sem exigir nave/pesquisa, custo 0 |
 | `shop caps <x>` | Limites de estoque de materiais × `x` (padrão 100) |
 | `shop restore` | `store.xml` original (preços, receitas, limites) |
