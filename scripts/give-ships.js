@@ -1,6 +1,9 @@
 // Add ships to every account that does not have them yet.
 // Run with the server stopped:  mongo cosmosim_root --eval "var ships=[...]" give-ships.js
 // (optional) var only="<login>" limits it to one account.
+// The Shard crashes on login (FixedArray assertion) with too many ships in one
+// account: 327 crashed, 250 works. Ships are added in list order up to maxShips.
+var MAX = (typeof maxShips !== "undefined") ? maxShips : 250;
 var q = (typeof only !== "undefined" && only) ? {username: only} : {};
 var total = 0, accounts = 0;
 db.accounts.find(q).forEach(function (a) {
@@ -11,7 +14,7 @@ db.accounts.find(q).forEach(function (a) {
   var eqLen = vs.length && vs[0].equipped ? vs[0].equipped.length : 35;
   var added = 0;
   ships.forEach(function (name) {
-    if (have[name]) return;
+    if (have[name] || vs.length >= MAX) return;
     var eq = [], ce = [];
     for (var i = 0; i < eqLen; i++) eq.push(NumberLong(0));
     for (var j = 0; j < ceLen; j++) ce.push({defName: "", till: NumberLong(0)});

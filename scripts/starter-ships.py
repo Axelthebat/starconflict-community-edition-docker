@@ -54,10 +54,27 @@ def player_ships() -> list[str]:
     return sorted(ships)
 
 
+def ranked(ships: list[str]) -> list[str]:
+    with open(STORE, encoding="utf-8", errors="replace") as f:
+        store = f.read()
+    info = {}
+    for attrs in re.findall(r"<Vessel\s+([^>]*)>", store):
+        a = dict(re.findall(r'(\w+)="([^"]*)"', attrs))
+        info[a.get("defName", "")] = a
+
+    def score(name: str):
+        v = info.get(name, {})
+        return (v.get("craftable") == "1", v.get("isPremium") == "1", "_Rank" in name,
+                int(v.get("tier", 0) or 0), int(v.get("rank", 0) or 0))
+    return sorted(ships, key=score, reverse=True)
+
+
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode == "list":
-        print("[" + ",".join(f'"{n}"' for n in player_ships()) + "]")
+        # Best ships first (crafted, premium, evolution, tier, rank), because
+        # accounts are capped at 250 ships (see give-ships.js).
+        print("[" + ",".join(f'"{n}"' for n in ranked(player_ships())) + "]")
         return 0
     if mode not in ("all", "default"):
         print(__doc__)
@@ -78,7 +95,8 @@ def main() -> int:
     lines = list(default)
     if mode == "all":
         have = set(re.findall(r'defName="([^"]+)"', " ".join(default)))
-        lines += [f'<Vessel defName="{s}" />' for s in player_ships() if s not in have]
+        extra = [s for s in ranked(player_ships()) if s not in have]
+        lines += [f'<Vessel defName="{s}" />' for s in extra[: 250 - len(lines)]]
     # Keep non-ship entries (e.g. <Resource>) of the current pack.
     others = re.findall(r"<(?!Vessel\b|/?StarterPack\b|\?xml)[^>]*/>", pack)
 

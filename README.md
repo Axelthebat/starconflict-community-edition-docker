@@ -199,7 +199,12 @@ battle replies leave from the wrong IP and the client drops them.
 | `grant <credits> [gold]` | Raise **all** accounts to at least these values |
 | `items-x <factor>` | Multiply item and material amounts of all accounts |
 | `rank <n>` | Minimum account rank ("clearance") for everyone, new accounts included; `0` = off |
-| `ships all\|default` | Every player ship (crafted and premium included) for new **and** existing accounts / back to the original starter ship |
+| `ships all\|default` | The best 250 player ships (crafted and premium first) for new **and** existing accounts / back to the original starter ship |
+| `shop cheap [n]` | Every shop price (credits and GS, evolution upgrades included) to `n`, default 1 |
+| `shop freecraft` | Every crafting recipe known by everyone, no ship/research requirement, costs 0 |
+| `shop caps <x>` | Material stock limits × `x` (default 100) |
+| `shop restore` | Original `store.xml` (prices, recipes, limits) |
+| `maxout` | Every account: all materials up to their limit, max synergy on every ship, free synergy and free XP pools full |
 | `backup` / `restore <dir>` | Database dump into `./backups/` / restore |
 | `reset` | Wipe all accounts and progress (asks first) |
 | `debug on\|off` | Battle-server protocol logs |
@@ -251,6 +256,10 @@ edits only need `./sc.sh restart`, never a rebuild.
 | Starting ships | `./sc.sh ships all` or edit `starter_pack.xml` (below) | new + existing accounts | `./sc.sh ships default` (new accounts only) |
 | Clearance (account rank) | `./sc.sh rank <n>` | everyone, every `RULES_INTERVAL` s | `./sc.sh rank 0` (stops raising; does not lower) |
 | Inventory and craft materials | `./sc.sh items-x <factor>` | existing accounts, once | restore a backup |
+| Shop prices | `./sc.sh shop cheap 1` | everyone | `./sc.sh shop restore` |
+| Crafting: free, all recipes, no requirements | `./sc.sh shop freecraft` | everyone | `./sc.sh shop restore` |
+| Material limits | `./sc.sh shop caps 100` | everyone | `./sc.sh shop restore` |
+| Materials full, max synergy, XP pools | `./sc.sh maxout` (after `shop caps`) | existing accounts, once | restore a backup |
 
 Always `./sc.sh backup` first: changes to existing accounts cannot be
 undone in any other way.
@@ -286,11 +295,25 @@ undone in any other way.
   docker compose start sc-server
   ```
 
-**Prices.** Shop prices are in the game data (`price`, `premiumPrice` in
-`cloud/data/store.xml`, generated from the `.lua` data). Edit the `.lua`
-data and run `./scripts/prepare-shared.sh` (see "Game data" below), then
-`./sc.sh restart`. Players need the same data, or the shop shows the old
-prices.
+**Ship limit.** The Shard crashes on login (`FixedArray … m_size <
+TMaxSize` in the shard log) when an account has too many ships: 327
+crashed, 250 works. `ships all` stops at 250, best ships first.
+
+**Prices, recipes and limits** (`scripts/store-tool.py`, edits
+`cloud/data/store.xml`, original kept as `store.xml.orig`):
+
+- `<Item … price= basePrice= premiumPrice= basePremiumPrice=>`: shop price
+  in credits / GS. `<NodePrice credits= exp=>`: evolution-ship upgrades.
+- `<Blueprint isDefault= requiredShip= requiredNode=>` with
+  `<Ingr def= currency= count=>` lines: a crafting recipe and its cost
+  (`currency="1"` = credits). `recraftCredits` on `<Vessel>`: ship recraft.
+- `<Resource … playerStockLimit=>`: how much of a material a player can hold.
+- Ship synergy: `VesselMaxLevel` / `VesselExpPerLevel` in
+  `data/gamedata/shared/vessel_grades_progression.lua` (max level by ship
+  rank); `maxout` uses it.
+
+The server charges the new values; the client still **shows** its own
+(old) prices and costs, because it reads its own copy of the data.
 
 ### Matchmaker and bots
 

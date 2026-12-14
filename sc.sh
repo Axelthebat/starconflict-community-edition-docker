@@ -61,7 +61,12 @@ Players and data
   grant <credits> [gold]           raise ALL accounts to at least these values
   items-x <factor>                 multiply item/material amounts of ALL accounts
   rank <n>                         minimum account rank (clearance) for everyone, 0 = off
-  ships all|default                every player ship for new AND existing accounts / undo
+  ships all|default                best 250 player ships for new AND existing accounts / undo
+  shop cheap [n]|freecraft|caps <x>|restore
+                                   shop prices to n (default 1) / free, unlocked crafting /
+                                   material stock limits x<x> / original store.xml
+  maxout                           every account: materials to their limit, max synergy
+                                   on every ship, free synergy and XP pools full
   backup                           dump the database into ./backups/
   restore <folder>                 restore a backup (replaces current data)
   reset                            wipe ALL progress (asks first)
@@ -290,6 +295,33 @@ cmd_ships() {
   fi
 }
 
+store_tool() { dk exec -i "$SERVER" python3 - "$@" < scripts/store-tool.py; }
+
+cmd_shop() {
+  local mode="${1:-}"
+  case "$mode" in
+    cheap)     store_tool cheap "${2:-1}" ;;
+    freecraft) store_tool freecraft ;;
+    caps)      store_tool caps "${2:-100}" ;;
+    restore)   store_tool restore ;;
+    *) die "usage: ./sc.sh shop cheap [price]|freecraft|caps <factor>|restore" ;;
+  esac
+  dc restart sc-server
+  c_ok "shop data changed; server restarting (./sc.sh status)."
+}
+
+cmd_maxout() {
+  local res syn
+  res="$(store_tool resources)"
+  syn="$(store_tool synergy)"
+  cmd_backup
+  dc stop sc-server
+  mongo_eval "var res=$res; $(cat scripts/max-resources.js)"
+  mongo_eval "var syn=$syn; var pool=1000000000; $(cat scripts/max-progress.js)"
+  dc start sc-server
+  echo "Server restarting. Check with ./sc.sh status"
+}
+
 cmd_backup() {
   local dir="backups/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$dir"
@@ -349,6 +381,8 @@ case "${1:-help}" in
   items-x)  shift; cmd_items_x "$@" ;;
   rank)     shift; cmd_rank "$@" ;;
   ships)    shift; cmd_ships "$@" ;;
+  shop)     shift; cmd_shop "$@" ;;
+  maxout)   cmd_maxout ;;
   backup)   cmd_backup ;;
   restore)  shift; cmd_restore "$@" ;;
   reset)    cmd_reset ;;

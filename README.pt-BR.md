@@ -204,7 +204,12 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `grant <créditos> [gs]` | Sobe **todas** as contas para pelo menos esses valores |
 | `items-x <fator>` | Multiplica itens e materiais de todas as contas |
 | `rank <n>` | Rank mínimo de conta ("clearance") para todos, inclusive contas novas; `0` = desligado |
-| `ships all\|default` | Todas as naves de jogador (inclusive fabricáveis e premium) para contas novas **e** existentes / volta à nave inicial original |
+| `ships all\|default` | As 250 melhores naves de jogador (fabricáveis e premium primeiro) para contas novas **e** existentes / volta à nave inicial original |
+| `shop cheap [n]` | Todos os preços da loja (créditos e GS, inclusive upgrades de evolução) para `n`, padrão 1 |
+| `shop freecraft` | Todas as receitas de fabricação liberadas para todos, sem exigir nave/pesquisa, custo 0 |
+| `shop caps <x>` | Limites de estoque de materiais × `x` (padrão 100) |
+| `shop restore` | `store.xml` original (preços, receitas, limites) |
+| `maxout` | Todas as contas: todos os materiais até o limite, sinergia máxima em todas as naves, reservas de sinergia livre e XP livre cheias |
 | `backup` / `restore <pasta>` | Cópia do banco em `./backups/` / restauração |
 | `reset` | Apaga todas as contas e progresso (pergunta antes) |
 | `debug on\|off` | Logs de protocolo do servidor de batalha |
@@ -259,6 +264,10 @@ recompilar.
 | Naves iniciais | `./sc.sh ships all` ou editar o `starter_pack.xml` (abaixo) | contas novas + existentes | `./sc.sh ships default` (só contas novas) |
 | Clearance (rank da conta) | `./sc.sh rank <n>` | todos, a cada `RULES_INTERVAL` s | `./sc.sh rank 0` (para de subir; não diminui) |
 | Inventário e materiais de fabricação | `./sc.sh items-x <fator>` | contas existentes, uma vez | restaurar um backup |
+| Preços da loja | `./sc.sh shop cheap 1` | todos | `./sc.sh shop restore` |
+| Fabricação grátis, todas as receitas, sem requisitos | `./sc.sh shop freecraft` | todos | `./sc.sh shop restore` |
+| Limites de materiais | `./sc.sh shop caps 100` | todos | `./sc.sh shop restore` |
+| Materiais cheios, sinergia máxima, reservas de XP | `./sc.sh maxout` (depois do `shop caps`) | contas existentes, uma vez | restaurar um backup |
 
 Sempre rode `./sc.sh backup` antes: mudanças em contas existentes não têm
 outro jeito de desfazer.
@@ -294,11 +303,27 @@ outro jeito de desfazer.
   docker compose start sc-server
   ```
 
-**Preços.** Os preços da loja estão nos dados do jogo (`price`,
-`premiumPrice` no `cloud/data/store.xml`, gerado a partir dos dados
-`.lua`). Edite os dados `.lua` e rode `./scripts/prepare-shared.sh` (veja
-"Dados do jogo" abaixo), depois `./sc.sh restart`. Os jogadores precisam
-dos mesmos dados, senão a loja mostra os preços antigos.
+**Limite de naves.** O Shard trava no login (`FixedArray … m_size <
+TMaxSize` no log do shard) quando a conta tem naves demais: 327 travou,
+250 funciona. O `ships all` para em 250, as melhores primeiro.
+
+**Preços, receitas e limites** (`scripts/store-tool.py`, edita o
+`cloud/data/store.xml`, o original fica como `store.xml.orig`):
+
+- `<Item … price= basePrice= premiumPrice= basePremiumPrice=>`: preço na
+  loja em créditos / GS. `<NodePrice credits= exp=>`: upgrades das naves
+  de evolução.
+- `<Blueprint isDefault= requiredShip= requiredNode=>` com linhas
+  `<Ingr def= currency= count=>`: uma receita de fabricação e o custo
+  (`currency="1"` = créditos). `recraftCredits` no `<Vessel>`: refabricar
+  nave.
+- `<Resource … playerStockLimit=>`: quanto de um material o jogador pode ter.
+- Sinergia das naves: `VesselMaxLevel` / `VesselExpPerLevel` em
+  `data/gamedata/shared/vessel_grades_progression.lua` (nível máximo pelo
+  rank da nave); o `maxout` usa isso.
+
+O servidor cobra os valores novos; o cliente continua **mostrando** os
+preços e custos antigos, porque lê a cópia própria dos dados.
 
 ### Matchmaker e bots
 
