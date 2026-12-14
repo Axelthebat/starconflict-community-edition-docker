@@ -315,6 +315,18 @@ crashed, 250 works. `ships all` stops at 250, best ships first.
 The server charges the new values; the client still **shows** its own
 (old) prices and costs, because it reads its own copy of the data.
 
+**Crafting needs a client patch.** The client checks recipes against its
+own `data/gamedata/def/ex/craft.lua` before asking the server, so after
+`./sc.sh shop freecraft` every player runs, on their own PC (Python 3):
+
+```bash
+curl -fsSLo client-freecraft.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/client-freecraft.py
+python3 client-freecraft.py "<game folder>"            # or no folder: searches your home
+python3 client-freecraft.py "<game folder>" restore    # undo
+```
+
+Then restart the game. Steam "verify files" or a game update undoes it.
+
 ### Matchmaker and bots
 
 Everything is in `cloud/data/default_platform_config.lua` (details in the

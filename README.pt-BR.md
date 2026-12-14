@@ -325,6 +325,20 @@ TMaxSize` no log do shard) quando a conta tem naves demais: 327 travou,
 O servidor cobra os valores novos; o cliente continua **mostrando** os
 preços e custos antigos, porque lê a cópia própria dos dados.
 
+**A fabricação precisa de um patch no cliente.** O cliente confere as
+receitas no próprio `data/gamedata/def/ex/craft.lua` antes de pedir ao
+servidor, então depois do `./sc.sh shop freecraft` cada jogador roda, no
+próprio PC (Python 3):
+
+```bash
+curl -fsSLo client-freecraft.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/client-freecraft.py
+python3 client-freecraft.py "<pasta do jogo>"            # ou sem pasta: procura na sua home
+python3 client-freecraft.py "<pasta do jogo>" restore    # desfazer
+```
+
+Depois reinicie o jogo. "Verificar arquivos" da Steam ou uma atualização
+do jogo desfaz.
+
 ### Matchmaker e bots
 
 Tudo fica em `cloud/data/default_platform_config.lua` (detalhes no
