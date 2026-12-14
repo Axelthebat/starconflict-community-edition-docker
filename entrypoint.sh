@@ -25,25 +25,30 @@ echo "[sc] WINEPREFIX=$WINEPREFIX WINEARCH=$WINEARCH"
 echo "[sc] server=$SERVER_HOST:$SERVER_PORT mongo=$MONGO_HOST:$MONGO_PORT redis=$REDIS_HOST:$REDIS_PORT"
 
 if [[ ! -f "$HUB_EXE" ]]; then
-  echo "[sc][FATAL] не найден $HUB_EXE — запусти scripts/sync-game.sh чтобы наполнить ./game/" >&2
+  echo "[sc][FATAL] $HUB_EXE not found. Run ./sc.sh download (or set GAME_DIR in .env to your Steam 'star conflict' folder)." >&2
   exit 1
 fi
 
-echo "[sc] patch addr-assert (if needed)..."
-python3 /opt/entry/patch-addr-assert.py "$CLOUD_DIR"
+# Binary patches are tied to specific game builds. If one does not match the
+# build in GAME_DIR, warn and keep going instead of crash-looping the container.
+run_patch() {
+  local name="$1"; shift
+  echo "[sc] patch $name (if needed)..."
+  if ! python3 "$@"; then
+    echo "[sc][WARN] patch $name does not match this game build; continuing without it." >&2
+  fi
+}
+
+run_patch addr-assert /opt/entry/patch-addr-assert.py "$CLOUD_DIR"
 
 if [[ "${PATCH_SECURITY:-0}" == "1" ]]; then
-  echo "[sc] patch security-check (if needed)..."
-  python3 /opt/entry/patch-security-check.py "$CLOUD_DIR"
+  run_patch security-check /opt/entry/patch-security-check.py "$CLOUD_DIR"
 else
-  echo "[sc] PATCH_SECURITY=0: security-check пропущен"
+  echo "[sc] PATCH_SECURITY=0: security-check skipped"
 fi
 
-echo "[sc] patch ssh-keycheck (if needed)..."
-python3 /opt/entry/patch-ssh-check.py "$CLOUD_DIR"
-
-echo "[sc] patch node-check (if needed)..."
-python3 /opt/entry/patch-node-check.py "$CLOUD_DIR"
+run_patch ssh-keycheck /opt/entry/patch-ssh-check.py "$CLOUD_DIR"
+run_patch node-check /opt/entry/patch-node-check.py "$CLOUD_DIR"
 
 if [[ ! -f "$WINEPREFIX/system.reg" ]]; then
   echo "[sc] init wine prefix..."
@@ -120,7 +125,8 @@ shutdown() {
 }
 trap shutdown TERM INT
 
-echo "[sc] start Hub.exe..."
+echo "[sc] start Hub.exe... (services take 1-3 min; check with ./sc.sh status)"
+echo "[sc] players connect with: server ${SERVER_HOST}, port 3801"
 cd "$CLOUD_DIR"
 wine "$HUB_EXE" 2>&1 | tee "$HUB_LOG" &
 HUB_PID=$!
