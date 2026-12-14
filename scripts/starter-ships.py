@@ -42,6 +42,8 @@ def player_ships() -> list[str]:
             continue
         if not re.search(r"_Rank\d+", name):
             continue  # bots and special entries
+        if "evolutionMax" not in v:
+            continue  # only the base ship of an evolution line can be given
         line = re.sub(r"_Rank\d+", "", name)
         if re.search(r"_\d+$", line):
             continue  # evolution branch, reached in game

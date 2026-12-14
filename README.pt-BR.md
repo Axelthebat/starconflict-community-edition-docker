@@ -204,7 +204,7 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `grant <créditos> [gs]` | Sobe **todas** as contas para pelo menos esses valores |
 | `items-x <fator>` | Multiplica itens e materiais de todas as contas |
 | `rank <n>` | Rank mínimo de conta ("clearance") para todos, inclusive contas novas; `0` = desligado |
-| `ships all\|default` | As 250 melhores naves de jogador (fabricáveis e premium primeiro) para contas novas **e** existentes / volta à nave inicial original |
+| `ships all\|default` | As 250 melhores naves de jogador (fabricáveis e premium primeiro) para todas as contas existentes; rode de novo para contas criadas depois / volta o pacote inicial à nave original |
 | `shop cheap [n]` | Todos os preços da loja (créditos e GS, inclusive upgrades de evolução) para `n`, padrão 1; naves só se premium ou fabricável |
 | `shop freecraft` | Todas as receitas de fabricação liberadas para todos, sem exigir nave/pesquisa, custo 0 |
 | `shop caps <x>` | Limites de estoque de materiais × `x` (padrão 100) |
@@ -261,7 +261,7 @@ recompilar.
 | Créditos / GS iniciais | `./sc.sh starter <créditos> <gs>` e depois `./sc.sh restart` | contas novas | `./sc.sh starter 0 0` |
 | Créditos / GS para todo mundo agora | `./sc.sh grant <créditos> <gs>` (só aumenta, nunca diminui) | contas existentes | restaurar um backup |
 | Saldo de um jogador | `./sc.sh money <login> <créditos> <gs>` | essa conta | rodar de novo |
-| Naves iniciais | `./sc.sh ships all` ou editar o `starter_pack.xml` (abaixo) | contas novas + existentes | `./sc.sh ships default` (só contas novas) |
+| Naves | `./sc.sh ships all` (contas existentes) | contas que existem quando você roda | restaurar um backup |
 | Clearance (rank da conta) | `./sc.sh rank <n>` | todos, a cada `RULES_INTERVAL` s | `./sc.sh rank 0` (para de subir; não diminui) |
 | Inventário e materiais de fabricação | `./sc.sh items-x <fator>` | contas existentes, uma vez | restaurar um backup |
 | Preços da loja | `./sc.sh shop cheap 1` | todos | `./sc.sh shop restore` |
@@ -302,6 +302,13 @@ outro jeito de desfazer.
     "var ships=[\"Ship_Race1_L_T5_CraftUniq\",\"Ship_ST_Rank5\"]; var only=\"<login>\"; $(cat scripts/give-ships.js)"
   docker compose start sc-server
   ```
+
+**Tamanho do pacote inicial.** Um pacote inicial com centenas de naves
+travou a criação da conta (`Achievements.cpp … value != 0` no log do
+shard, conta criada pela metade), e só a nave **base** de uma linha de
+evolução pode ser dada (`only base upgradeable vessel can be given`; as
+bases têm `evolutionMax`). Mantenha o pacote pequeno e dê as naves com
+`./sc.sh ships all` depois que a conta existir.
 
 **Limite de naves.** O Shard trava no login (`FixedArray … m_size <
 TMaxSize` no log do shard) quando a conta tem naves demais: 327 travou,

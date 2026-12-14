@@ -61,7 +61,8 @@ Players and data
   grant <credits> [gold]           raise ALL accounts to at least these values
   items-x <factor>                 multiply item/material amounts of ALL accounts
   rank <n>                         minimum account rank (clearance) for everyone, 0 = off
-  ships all|default                best 250 player ships for new AND existing accounts / undo
+  ships all|default                best 250 player ships for every existing account /
+                                   starter pack back to its original ship
   shop cheap [n]|freecraft|caps <x>|restore
                                    shop prices to n (default 1) / free, unlocked crafting /
                                    material stock limits x<x> / original store.xml
@@ -281,15 +282,16 @@ cmd_ships() {
   local mode="${1:-}" list
   [[ "$mode" == all || "$mode" == default ]] || die "usage: ./sc.sh ships all|default"
   dk ps --format '{{.Names}}' | grep -qx "$SERVER" || die "start the server first (./sc.sh up)"
-  # The script runs inside the server container (it has python3 and the game).
-  dk exec -i "$SERVER" python3 - "$mode" < scripts/starter-ships.py
   if [[ "$mode" == all ]]; then
+    # Not through the starter pack: a big pack crashes account creation
+    # (Achievements.cpp "value != 0"), so ships go straight into the DB.
     # The starter pack only applies when an account is created, so
     # existing accounts get the ships written into the database.
     list="$(dk exec -i "$SERVER" python3 - list < scripts/starter-ships.py)"
     offline_edit "var ships=$list; $(cat scripts/give-ships.js)"
-    c_ok "every account has every ship; new accounts get them from the starter pack."
+    c_ok "every existing account has the ships (run it again for accounts created later)."
   else
+    dk exec -i "$SERVER" python3 - default < scripts/starter-ships.py
     dc restart sc-server
     c_ok "starter pack back to the original ship(s) (ships already given stay)."
   fi

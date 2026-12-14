@@ -199,7 +199,7 @@ battle replies leave from the wrong IP and the client drops them.
 | `grant <credits> [gold]` | Raise **all** accounts to at least these values |
 | `items-x <factor>` | Multiply item and material amounts of all accounts |
 | `rank <n>` | Minimum account rank ("clearance") for everyone, new accounts included; `0` = off |
-| `ships all\|default` | The best 250 player ships (crafted and premium first) for new **and** existing accounts / back to the original starter ship |
+| `ships all\|default` | The best 250 player ships (crafted and premium first) for every existing account; run it again for accounts created later / starter pack back to its original ship |
 | `shop cheap [n]` | Every shop price (credits and GS, evolution upgrades included) to `n`, default 1; ships only if premium or craftable |
 | `shop freecraft` | Every crafting recipe known by everyone, no ship/research requirement, costs 0 |
 | `shop caps <x>` | Material stock limits × `x` (default 100) |
@@ -253,7 +253,7 @@ edits only need `./sc.sh restart`, never a rebuild.
 | Starting credits / GS | `./sc.sh starter <credits> <gs>` then `./sc.sh restart` | new accounts | `./sc.sh starter 0 0` |
 | Credits / GS for everyone now | `./sc.sh grant <credits> <gs>` (only raises, never lowers) | existing accounts | restore a backup |
 | One player's balance | `./sc.sh money <login> <credits> <gs>` | that account | run it again |
-| Starting ships | `./sc.sh ships all` or edit `starter_pack.xml` (below) | new + existing accounts | `./sc.sh ships default` (new accounts only) |
+| Ships | `./sc.sh ships all` (existing accounts) | accounts that exist when you run it | restore a backup |
 | Clearance (account rank) | `./sc.sh rank <n>` | everyone, every `RULES_INTERVAL` s | `./sc.sh rank 0` (stops raising; does not lower) |
 | Inventory and craft materials | `./sc.sh items-x <factor>` | existing accounts, once | restore a backup |
 | Shop prices | `./sc.sh shop cheap 1` | everyone | `./sc.sh shop restore` |
@@ -294,6 +294,13 @@ undone in any other way.
     "var ships=[\"Ship_Race1_L_T5_CraftUniq\",\"Ship_ST_Rank5\"]; var only=\"<login>\"; $(cat scripts/give-ships.js)"
   docker compose start sc-server
   ```
+
+**Starter pack size.** A starter pack with hundreds of ships crashed
+account creation (`Achievements.cpp … value != 0` in the shard log, the
+account left half-made), and only the **base** ship of an evolution line
+can be given (`only base upgradeable vessel can be given`; bases have
+`evolutionMax`). Keep the pack small and give ships with `./sc.sh ships
+all` after the account exists.
 
 **Ship limit.** The Shard crashes on login (`FixedArray … m_size <
 TMaxSize` in the shard log) when an account has too many ships: 327
