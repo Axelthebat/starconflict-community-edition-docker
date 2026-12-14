@@ -239,6 +239,59 @@ edits only need `./sc.sh restart`, never a rebuild.
   Stop the server first (`docker compose stop sc-server`) or your change
   may be overwritten.
 
+### Changing the starting setup (cheat sheet)
+
+| What | Change it with | Who gets it | Undo |
+|------|----------------|-------------|------|
+| Starting credits / GS | `./sc.sh starter <credits> <gs>` then `./sc.sh restart` | new accounts | `./sc.sh starter 0 0` |
+| Credits / GS for everyone now | `./sc.sh grant <credits> <gs>` (only raises, never lowers) | existing accounts | restore a backup |
+| One player's balance | `./sc.sh money <login> <credits> <gs>` | that account | run it again |
+| Starting ships | `./sc.sh ships all` or edit `starter_pack.xml` (below) | new + existing (next login) | `./sc.sh ships default` |
+| Clearance (account rank) | `./sc.sh rank <n>` | everyone, every `RULES_INTERVAL` s | `./sc.sh rank 0` (stops raising; does not lower) |
+| Inventory and craft materials | `./sc.sh items-x <factor>` | existing accounts, once | restore a backup |
+
+Always `./sc.sh backup` first: changes to existing accounts cannot be
+undone in any other way.
+
+**Choosing your own starting ships.** Edit
+`<game>/cloud/data/starter_pack.xml` by hand, one line per ship, then
+`./sc.sh restart`:
+
+```xml
+<?xml version="1.0"?>
+<StarterPack credits="2000000000" goldCredits="500000000" tokenCredits="0">
+  <Vessel defName="Ship_Race1_M_T1" put_in_battle_slot="1" />
+  <Vessel defName="Ship_Race1_L_T5_CraftUniq" />
+  <Vessel defName="Ship_ST_Rank5" />
+</StarterPack>
+```
+
+- Ship names: `grep -o 'Vessel defName="Ship_[^"]*"' <game>/cloud/data/store.xml`.
+  Craftable ships have `craftable="1"`, paid ones `isPremium="1"`. Skip
+  names with `_part` (parts) and `_Preset` (loadouts). Lines named
+  `_Rank<N>` evolve in game: give the lowest rank.
+- `put_in_battle_slot="1"` puts the ship in a battle slot; keep the
+  original starter ship with it.
+- Existing accounts only get the pack again if you mark them. Stop the
+  server, reset the flag, start it:
+
+  ```bash
+  docker compose stop sc-server
+  docker exec starconflict-mongo mongo --quiet cosmosim_root \
+    --eval 'db.accounts.update({}, {$set:{starterPackGiven:NumberInt(0)}}, {multi:true})'
+  docker compose start sc-server
+  ```
+
+  Use `{username:"<login>"}` instead of `{}` for one player. The pack
+  then also adds its credits/GS again, so set `./sc.sh starter 0 0` first
+  if balances should not grow.
+
+**Prices.** Shop prices are in the game data (`price`, `premiumPrice` in
+`cloud/data/store.xml`, generated from the `.lua` data). Edit the `.lua`
+data and run `./scripts/prepare-shared.sh` (see "Game data" below), then
+`./sc.sh restart`. Players need the same data, or the shop shows the old
+prices.
+
 ### Matchmaker and bots
 
 Everything is in `cloud/data/default_platform_config.lua` (details in the

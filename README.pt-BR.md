@@ -248,6 +248,59 @@ recompilar.
   Pare o servidor antes (`docker compose stop sc-server`), senão a mudança
   pode ser sobrescrita.
 
+### Alterando o início do jogo (resumo)
+
+| O quê | Como mudar | Quem recebe | Desfazer |
+|-------|------------|-------------|----------|
+| Créditos / GS iniciais | `./sc.sh starter <créditos> <gs>` e depois `./sc.sh restart` | contas novas | `./sc.sh starter 0 0` |
+| Créditos / GS para todo mundo agora | `./sc.sh grant <créditos> <gs>` (só aumenta, nunca diminui) | contas existentes | restaurar um backup |
+| Saldo de um jogador | `./sc.sh money <login> <créditos> <gs>` | essa conta | rodar de novo |
+| Naves iniciais | `./sc.sh ships all` ou editar o `starter_pack.xml` (abaixo) | novas + existentes (no próximo login) | `./sc.sh ships default` |
+| Clearance (rank da conta) | `./sc.sh rank <n>` | todos, a cada `RULES_INTERVAL` s | `./sc.sh rank 0` (para de subir; não diminui) |
+| Inventário e materiais de fabricação | `./sc.sh items-x <fator>` | contas existentes, uma vez | restaurar um backup |
+
+Sempre rode `./sc.sh backup` antes: mudanças em contas existentes não têm
+outro jeito de desfazer.
+
+**Escolhendo suas próprias naves iniciais.** Edite à mão o
+`<jogo>/cloud/data/starter_pack.xml`, uma linha por nave, e depois
+`./sc.sh restart`:
+
+```xml
+<?xml version="1.0"?>
+<StarterPack credits="2000000000" goldCredits="500000000" tokenCredits="0">
+  <Vessel defName="Ship_Race1_M_T1" put_in_battle_slot="1" />
+  <Vessel defName="Ship_Race1_L_T5_CraftUniq" />
+  <Vessel defName="Ship_ST_Rank5" />
+</StarterPack>
+```
+
+- Nomes das naves: `grep -o 'Vessel defName="Ship_[^"]*"' <jogo>/cloud/data/store.xml`.
+  Naves fabricáveis têm `craftable="1"`, as pagas `isPremium="1"`. Ignore
+  nomes com `_part` (peças) e `_Preset` (equipamentos). Linhas com
+  `_Rank<N>` evoluem no jogo: dê o rank mais baixo.
+- `put_in_battle_slot="1"` coloca a nave num slot de batalha; mantenha
+  isso na nave inicial original.
+- Contas existentes só recebem o pacote de novo se você marcar. Pare o
+  servidor, zere a marcação e suba de novo:
+
+  ```bash
+  docker compose stop sc-server
+  docker exec starconflict-mongo mongo --quiet cosmosim_root \
+    --eval 'db.accounts.update({}, {$set:{starterPackGiven:NumberInt(0)}}, {multi:true})'
+  docker compose start sc-server
+  ```
+
+  Use `{username:"<login>"}` no lugar de `{}` para um jogador só. O pacote
+  também soma os créditos/GS dele de novo, então rode
+  `./sc.sh starter 0 0` antes se os saldos não devem crescer.
+
+**Preços.** Os preços da loja estão nos dados do jogo (`price`,
+`premiumPrice` no `cloud/data/store.xml`, gerado a partir dos dados
+`.lua`). Edite os dados `.lua` e rode `./scripts/prepare-shared.sh` (veja
+"Dados do jogo" abaixo), depois `./sc.sh restart`. Os jogadores precisam
+dos mesmos dados, senão a loja mostra os preços antigos.
+
 ### Matchmaker e bots
 
 Tudo fica em `cloud/data/default_platform_config.lua` (detalhes no
