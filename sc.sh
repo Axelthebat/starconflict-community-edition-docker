@@ -60,6 +60,7 @@ Players and data
   starter <credits> [gold]         what NEW accounts start with
   grant <credits> [gold]           raise ALL accounts to at least these values
   items-x <factor>                 multiply item/material amounts of ALL accounts
+  rank <n>                         minimum account rank (clearance) for everyone, 0 = off
   backup                           dump the database into ./backups/
   restore <folder>                 restore a backup (replaces current data)
   reset                            wipe ALL progress (asks first)
@@ -262,6 +263,14 @@ cmd_items_x() {
     print('accounts updated: '+n);"
 }
 
+cmd_rank() {
+  local n="${1:-}"
+  [[ "$n" =~ ^[0-9]+$ ]] || die "usage: ./sc.sh rank <minimum account rank, 0 = off>"
+  env_set MIN_ACCOUNT_RANK "$n"
+  dc up -d rules
+  c_ok "minimum account rank = $n (applied every $(env_get RULES_INTERVAL 30)s; players see it after relogging)"
+}
+
 cmd_backup() {
   local dir="backups/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$dir"
@@ -319,6 +328,7 @@ case "${1:-help}" in
   starter)  shift; cmd_starter "$@" ;;
   grant)    shift; cmd_grant "$@" ;;
   items-x)  shift; cmd_items_x "$@" ;;
+  rank)     shift; cmd_rank "$@" ;;
   backup)   cmd_backup ;;
   restore)  shift; cmd_restore "$@" ;;
   reset)    cmd_reset ;;

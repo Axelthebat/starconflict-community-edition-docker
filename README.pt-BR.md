@@ -185,6 +185,8 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `DOCKER_MTU` | `1460` | MTU da rede dos containers; não pode passar a do host |
 | `SSH_PASSWD` | vazio = aleatória | Senha do console do Hub; curta, só letras e números |
 | `PATCH_SECURITY` | `0` | Proteção de batalha de versões antigas; a 1.99.0.167303 não precisa |
+| `MIN_ACCOUNT_RANK` | `0` | Rank mínimo de conta para todos (`0` = desligado) |
+| `RULES_INTERVAL` | `30` | Segundos entre cada execução das regras de conta |
 
 ## Comandos do `sc.sh`
 
@@ -201,6 +203,7 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `starter <créditos> [gs]` | Com quanto as contas **novas** começam |
 | `grant <créditos> [gs]` | Sobe **todas** as contas para pelo menos esses valores |
 | `items-x <fator>` | Multiplica itens e materiais de todas as contas |
+| `rank <n>` | Rank mínimo de conta ("clearance") para todos, inclusive contas novas; `0` = desligado |
 | `backup` / `restore <pasta>` | Cópia do banco em `./backups/` / restauração |
 | `reset` | Apaga todas as contas e progresso (pergunta antes) |
 | `debug on\|off` | Logs de protocolo do servidor de batalha |
@@ -223,6 +226,11 @@ recompilar.
 - Jogadores novos: `./sc.sh starter 2000000000 500000000` edita o
   `cloud/data/starter_pack.xml` (o original fica como `.orig`). O arquivo
   também lista as naves iniciais (`<Vessel defName=…>`).
+- Rank da conta ("clearance"): `./sc.sh rank 10`. O pacote inicial não
+  consegue definir o rank, então o serviço `rules` (`scripts/rules.js`) sobe
+  toda conta abaixo do mínimo a cada `RULES_INTERVAL` segundos; o jogador
+  novo vê depois de relogar. Outras regras periódicas podem ir no
+  `scripts/rules.js`.
 - Mantenha valores ≤ 2.147.483.647: a interface do cliente pode mostrar
   números maiores errado.
 - Qualquer outra coisa da conta: MongoDB em `127.0.0.1:27017`, banco
@@ -388,7 +396,7 @@ console do Windows). Comandos testados: `help`, `uptime`,
 | `sc.sh` | O script auxiliar |
 | `Dockerfile` | Debian + Wine, sem arquivos do jogo (compila em segundos) |
 | `entrypoint.sh` | Patches, geração de configs, espera os bancos, sobe o Hub |
-| `docker-compose.yml` | MongoDB 2.6 + Redis + servidor |
+| `docker-compose.yml` | MongoDB 2.6 + Redis + regras de conta + servidor |
 | `docker-compose.prod.yml` | Variação: bancos em `127.0.0.1` para quem usa rede do host |
 | `scripts/` | Patches, `sync-game.sh`, `prepare-shared.sh`, `hub-console.sh` |
 

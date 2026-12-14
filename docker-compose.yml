@@ -23,6 +23,23 @@ services:
       - "127.0.0.1:6379:6379"
     restart: unless-stopped
 
+  # Periodic account rules (scripts/rules.js), e.g. minimum account rank.
+  rules:
+    image: mongo:2.6
+    container_name: starconflict-rules
+    depends_on:
+      - mongo
+    environment:
+      MIN_ACCOUNT_RANK: ${MIN_ACCOUNT_RANK:-0}
+      RULES_INTERVAL: ${RULES_INTERVAL:-30}
+    volumes:
+      - ./scripts/rules.js:/rules.js:ro
+    entrypoint:
+      - sh
+      - -c
+      - while true; do mongo --quiet --host mongo cosmosim_root --eval "var minRank=$${MIN_ACCOUNT_RANK:-0}" /rules.js || true; sleep $${RULES_INTERVAL:-30}; done
+    restart: unless-stopped
+
   sc-server:
     build: .
     platform: linux/amd64
