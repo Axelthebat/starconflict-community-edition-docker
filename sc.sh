@@ -61,6 +61,7 @@ Players and data
   grant <credits> [gold]           raise ALL accounts to at least these values
   items-x <factor>                 multiply item/material amounts of ALL accounts
   rank <n>                         minimum account rank (clearance) for everyone, 0 = off
+  ships all|default                every player ship for new AND existing accounts / undo
   backup                           dump the database into ./backups/
   restore <folder>                 restore a backup (replaces current data)
   reset                            wipe ALL progress (asks first)
@@ -271,6 +272,22 @@ cmd_rank() {
   c_ok "minimum account rank = $n (applied every $(env_get RULES_INTERVAL 30)s; players see it after relogging)"
 }
 
+cmd_ships() {
+  local mode="${1:-}"
+  [[ "$mode" == all || "$mode" == default ]] || die "usage: ./sc.sh ships all|default"
+  dk ps --format '{{.Names}}' | grep -qx "$SERVER" || die "start the server first (./sc.sh up)"
+  # The script runs inside the server container (it has python3 and the game).
+  dk exec -i "$SERVER" python3 - "$mode" < scripts/starter-ships.py
+  if [[ "$mode" == all ]]; then
+    # Existing accounts get the starter pack again on their next login.
+    offline_edit "var r=db.accounts.update({}, {\$set:{starterPackGiven:NumberInt(0)}}, {multi:true}); print('accounts that get the pack again: '+r.nModified);"
+    c_ok "new accounts get every ship; existing ones get them on their next login."
+  else
+    dc restart sc-server
+    c_ok "starter pack back to the original ship(s)."
+  fi
+}
+
 cmd_backup() {
   local dir="backups/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$dir"
@@ -329,6 +346,7 @@ case "${1:-help}" in
   grant)    shift; cmd_grant "$@" ;;
   items-x)  shift; cmd_items_x "$@" ;;
   rank)     shift; cmd_rank "$@" ;;
+  ships)    shift; cmd_ships "$@" ;;
   backup)   cmd_backup ;;
   restore)  shift; cmd_restore "$@" ;;
   reset)    cmd_reset ;;

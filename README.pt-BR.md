@@ -204,6 +204,7 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `grant <créditos> [gs]` | Sobe **todas** as contas para pelo menos esses valores |
 | `items-x <fator>` | Multiplica itens e materiais de todas as contas |
 | `rank <n>` | Rank mínimo de conta ("clearance") para todos, inclusive contas novas; `0` = desligado |
+| `ships all\|default` | Todas as naves de jogador (inclusive fabricáveis e premium) para contas novas **e** existentes / volta à nave inicial original |
 | `backup` / `restore <pasta>` | Cópia do banco em `./backups/` / restauração |
 | `reset` | Apaga todas as contas e progresso (pergunta antes) |
 | `debug on\|off` | Logs de protocolo do servidor de batalha |
@@ -226,6 +227,11 @@ recompilar.
 - Jogadores novos: `./sc.sh starter 2000000000 500000000` edita o
   `cloud/data/starter_pack.xml` (o original fica como `.orig`). O arquivo
   também lista as naves iniciais (`<Vessel defName=…>`).
+- Todas as naves: `./sc.sh ships all` coloca no pacote inicial todas as
+  naves de jogador da versão do jogo (`<Vessel defName="Ship_Race…">` no
+  `store.xml`, ~300) e marca as contas existentes para receber o pacote de
+  novo no próximo login (`starterPackGiven = 0`). `./sc.sh ships default`
+  desfaz o pacote.
 - Rank da conta ("clearance"): `./sc.sh rank 10`. O pacote inicial não
   consegue definir o rank, então o serviço `rules` (`scripts/rules.js`) sobe
   toda conta abaixo do mínimo a cada `RULES_INTERVAL` segundos; o jogador

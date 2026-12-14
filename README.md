@@ -199,6 +199,7 @@ battle replies leave from the wrong IP and the client drops them.
 | `grant <credits> [gold]` | Raise **all** accounts to at least these values |
 | `items-x <factor>` | Multiply item and material amounts of all accounts |
 | `rank <n>` | Minimum account rank ("clearance") for everyone, new accounts included; `0` = off |
+| `ships all\|default` | Every player ship (crafted and premium included) for new **and** existing accounts / back to the original starter ship |
 | `backup` / `restore <dir>` | Database dump into `./backups/` / restore |
 | `reset` | Wipe all accounts and progress (asks first) |
 | `debug on\|off` | Battle-server protocol logs |
@@ -220,6 +221,10 @@ edits only need `./sc.sh restart`, never a rebuild.
 - New players: `./sc.sh starter 2000000000 500000000` edits
   `cloud/data/starter_pack.xml` (original kept as `.orig`). The file also
   lists the starting ships (`<Vessel defName=…>`).
+- All ships: `./sc.sh ships all` writes every player ship of the game build
+  (`<Vessel defName="Ship_Race…">` in `store.xml`, ~300) into the starter
+  pack and marks existing accounts to receive the pack again on their next
+  login (`starterPackGiven = 0`). `./sc.sh ships default` undoes the pack.
 - Account rank ("clearance"): `./sc.sh rank 10`. The starter pack cannot
   set it, so the `rules` service (`scripts/rules.js`) raises every account
   below the minimum every `RULES_INTERVAL` seconds; a new player sees it
