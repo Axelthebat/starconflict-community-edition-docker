@@ -325,15 +325,24 @@ crashed, 250 works. `ships all` stops at 250, best ships first.
 The server charges the new values; the client still **shows** its own
 (old) prices and costs, because it reads its own copy of the data.
 
-**Crafting needs a client patch.** The client checks recipes against its
-own `data/gamedata/def/ex/craft.lua` before asking the server, so after
-`./sc.sh shop freecraft` every player runs, on their own PC (Python 3):
+**Players need a client patch.** The client checks crafting, ship assembly
+from parts and material storage limits against its own `data/gamedata`
+files before asking the server, so after `./sc.sh shop freecraft` /
+`./sc.sh shop caps` every player runs, on their own PC (Python 3), the same
+changes for their game files:
 
 ```bash
-curl -fsSLo client-freecraft.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/client-freecraft.py
-python3 client-freecraft.py "<game folder>"            # or no folder: searches your home
-python3 client-freecraft.py "<game folder>" restore    # undo
+curl -fsSLo client-patch.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/client-patch.py
+python3 client-patch.py "<game folder>"              # freecraft + limits x100 (or no folder: searches your home)
+python3 client-patch.py "<game folder>" --caps 50    # match ./sc.sh shop caps 50; --caps 1 = original limits
+python3 client-patch.py "<game folder>" --no-freecraft
+python3 client-patch.py "<game folder>" restore      # undo
 ```
+
+It patches `def/ex/craft.lua`, `shared/ship_craft_ext.lua`,
+`def/ex/prices_tradegoods.lua` and `def/objects/craft_base.lua`, keeping
+`<file>.orig`; running it again starts from the originals, so changes never
+stack. Use the same options as the server or the two disagree again.
 
 Then restart the game. Steam "verify files" or a game update undoes it.
 
