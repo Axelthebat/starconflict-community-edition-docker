@@ -7,7 +7,8 @@ if (typeof minRank !== "undefined" && minRank > 0) {
   // accountRank is int32 in the database: keep that type.
   var r = db.accounts.update(
     { accountRank: { $lt: minRank } },
-    { $set: { accountRank: NumberInt(minRank) } },
+    // bump "ver" so a Shard holding the account reloads it (see below)
+    { $set: { accountRank: NumberInt(minRank) }, $inc: { ver: NumberLong(1) } },
     { multi: true });
   if (r.nModified > 0) {
     print(new Date().toISOString() + " accountRank -> " + minRank + " for " + r.nModified + " account(s)");

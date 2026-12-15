@@ -355,6 +355,9 @@ cmd_unlock() {
   mkdir -p rules.d
   { echo "var autoShips=$ships;"; echo "var autoRes=$res;"; echo "var autoSyn=$syn;"
     echo "var autoPool=1000000000;"; } > rules.d/unlock.js
+  # Max account rank (25) directly: ranking up through the XP pool takes
+  # ~30 s per rank and makes the login slow.
+  env_set MIN_ACCOUNT_RANK 25
   dc up -d --force-recreate rules
   c_ok "every account, new ones too: ships (up to 250), materials, max synergy and XP pools,"
   c_ok "applied by the rules service every $(env_get RULES_INTERVAL 30)s; players see it after relogging."
