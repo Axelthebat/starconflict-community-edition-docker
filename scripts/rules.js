@@ -21,6 +21,7 @@ if (typeof minRank !== "undefined" && minRank > 0) {
 //   autoShips [ship, ...]                ships given (best first, max 250)
 //   autoSyn   {ship: [level, exp]}       synergy kept at max
 //   autoPool  number                     free synergy / free XP pools
+//   autoCredits, autoGold  numbers       credits / GS kept above half of these
 // Only accounts missing something are written. The update is guarded by
 // the account's "ver" field and bumps it, so a Shard holding the account
 // in memory sees the change instead of overwriting it.
@@ -76,9 +77,10 @@ function autoVessels(a) {
 }
 
 if (typeof autoRes !== "undefined" || typeof autoShips !== "undefined" ||
-    typeof autoSyn !== "undefined" || typeof autoPool !== "undefined") {
+    typeof autoSyn !== "undefined" || typeof autoPool !== "undefined" ||
+    typeof autoCredits !== "undefined" || typeof autoGold !== "undefined") {
   var touched = 0;
-  db.accounts.find({}, {items: 1, vessels: 1, ver: 1, vesselExpPool: 1, accountExpPool: 1}).forEach(function (a) {
+  db.accounts.find({}, {items: 1, vessels: 1, ver: 1, vesselExpPool: 1, accountExpPool: 1, credits: 1, goldCredits: 1}).forEach(function (a) {
     var set = {};
     if (autoItems(a)) set.items = a.items;
     if (autoVessels(a)) set.vessels = a.vessels;
@@ -87,6 +89,8 @@ if (typeof autoRes !== "undefined" || typeof autoShips !== "undefined" ||
       if (Number(a.vesselExpPool || 0) < autoPool / 2) set.vesselExpPool = NumberInt(autoPool);
       if (Number(a.accountExpPool || 0) < autoPool / 2) set.accountExpPool = NumberInt(autoPool);
     }
+    if (typeof autoCredits !== "undefined" && Number(a.credits || 0) < autoCredits / 2) set.credits = NumberLong(autoCredits);
+    if (typeof autoGold !== "undefined" && Number(a.goldCredits || 0) < autoGold / 2) set.goldCredits = NumberLong(autoGold);
     if (!Object.keys(set).length) return;
     var q = {_id: a._id};
     if (a.ver !== undefined) q.ver = a.ver;

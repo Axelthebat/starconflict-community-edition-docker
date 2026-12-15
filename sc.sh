@@ -348,18 +348,19 @@ cmd_unlock() {
     return
   fi
   dk ps --format '{{.Names}}' | grep -qx "$SERVER" || die "start the server first (./sc.sh up)"
-  local ships res syn
+  local ships syn
   ships="$(dk exec -i "$SERVER" python3 - list < scripts/starter-ships.py)"
-  res="$(store_tool resources)"
   syn="$(store_tool synergy)"
   mkdir -p rules.d
-  { echo "var autoShips=$ships;"; echo "var autoRes=$res;"; echo "var autoSyn=$syn;"
-    echo "var autoPool=1000000000;"; } > rules.d/unlock.js
+  # Materials are not given here (./sc.sh maxout does that once).
+  { echo "var autoShips=$ships;"; echo "var autoSyn=$syn;"
+    echo "var autoPool=1000000000;"; echo "var autoCredits=2000000000;"
+    echo "var autoGold=500000000;"; } > rules.d/unlock.js
   # Max account rank (25) directly: ranking up through the XP pool takes
   # ~30 s per rank and makes the login slow.
   env_set MIN_ACCOUNT_RANK 25
   dc up -d --force-recreate rules
-  c_ok "every account, new ones too: ships (up to 250), materials, max synergy and XP pools,"
+  c_ok "every account, new ones too: ships (up to 250), max synergy, XP pools, credits and GS,"
   c_ok "applied by the rules service every $(env_get RULES_INTERVAL 30)s; players see it after relogging."
 }
 
