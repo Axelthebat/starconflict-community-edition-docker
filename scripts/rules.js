@@ -14,27 +14,83 @@ if (typeof minRank !== "undefined" && minRank > 0) {
   }
 }
 
-// Materials always full, new accounts included: ./sc.sh maxout writes
-// rules.d/maxout.js (var autoRes = {material: limit}); ./sc.sh maxout off
-// removes it. Only accounts missing something are written.
+// "Everything unlocked" for every account, new ones included. Files in
+// rules.d/ (written by ./sc.sh maxout / ./sc.sh unlock) define:
+//   autoRes   {material: limit}          materials kept full
+//   autoShips [ship, ...]                ships given (best first, max 250)
+//   autoSyn   {ship: [level, exp]}       synergy kept at max
+//   autoPool  number                     free synergy / free XP pools
+// Only accounts missing something are written. The update is guarded by
+// the account's "ver" field and bumps it, so a Shard holding the account
+// in memory sees the change instead of overwriting it.
 var autoFiles = (typeof listFiles === "function") ? listFiles("/rules.d") : [];
 autoFiles.forEach(function (f) { if (/\.js$/.test(f.name)) load(f.name); });
-if (typeof autoRes !== "undefined") {
-  var filled = 0;
-  db.accounts.find({}, {items: 1}).forEach(function (a) {
-    var items = a.items || [], maxIid = 0, byName = {}, changed = false;
-    items.forEach(function (i) { byName[i.defName] = i; if (Number(i.iid) > maxIid) maxIid = Number(i.iid); });
-    for (var name in autoRes) {
-      var i = byName[name];
-      if (!i) {
-        items.push({iid: NumberLong(++maxIid), defName: name, amount: NumberInt(autoRes[name]), ench: 0, timeEnd: NumberLong(0)});
-        changed = true;
-      } else if (Number(i.amount) < autoRes[name]) {
-        i.amount = NumberInt(autoRes[name]);
-        changed = true;
-      }
+var AUTO_MAX_SHIPS = 250; // the Shard crashes on login above ~320 ships
+
+function autoItems(a) {
+  if (typeof autoRes === "undefined") return false;
+  var items = a.items || [], maxIid = 0, byName = {}, changed = false;
+  items.forEach(function (i) { byName[i.defName] = i; if (Number(i.iid) > maxIid) maxIid = Number(i.iid); });
+  for (var name in autoRes) {
+    var i = byName[name];
+    if (!i) {
+      items.push({iid: NumberLong(++maxIid), defName: name, amount: NumberInt(autoRes[name]), ench: 0, timeEnd: NumberLong(0)});
+      changed = true;
+    } else if (Number(i.amount) < autoRes[name]) {
+      i.amount = NumberInt(autoRes[name]);
+      changed = true;
     }
-    if (changed) { db.accounts.update({_id: a._id}, {$set: {items: items}}); filled++; }
+  }
+  a.items = items;
+  return changed;
+}
+
+function autoVessels(a) {
+  var vs = a.vessels || [], changed = false;
+  if (typeof autoShips !== "undefined") {
+    var have = {}, maxVid = 0;
+    vs.forEach(function (v) { have[v.defName] = 1; if (Number(v.vid) > maxVid) maxVid = Number(v.vid); });
+    var ceLen = vs.length && vs[0].customElements ? vs[0].customElements.length : 14;
+    var eqLen = vs.length && vs[0].equipped ? vs[0].equipped.length : 35;
+    autoShips.forEach(function (name) {
+      if (have[name] || vs.length >= AUTO_MAX_SHIPS) return;
+      var eq = [], ce = [];
+      for (var i = 0; i < eqLen; i++) eq.push(NumberLong(0));
+      for (var j = 0; j < ceLen; j++) ce.push({defName: "", till: NumberLong(0)});
+      vs.push({vid: NumberLong(++maxVid), defName: name, equipped: eq, munition: [],
+               skillRating: 0, exp: 0, level: 1, hullCondition: 1, conserved: 0, customElements: ce});
+      changed = true;
+    });
+  }
+  if (typeof autoSyn !== "undefined") {
+    vs.forEach(function (v) {
+      var s = autoSyn[v.defName];
+      if (!s) return;
+      if (Number(v.level) < s[0]) { v.level = NumberInt(s[0]); changed = true; }
+      if (Number(v.exp) < s[1]) { v.exp = NumberInt(s[1]); changed = true; }
+    });
+  }
+  a.vessels = vs;
+  return changed;
+}
+
+if (typeof autoRes !== "undefined" || typeof autoShips !== "undefined" ||
+    typeof autoSyn !== "undefined" || typeof autoPool !== "undefined") {
+  var touched = 0;
+  db.accounts.find({}, {items: 1, vessels: 1, ver: 1, vesselExpPool: 1, accountExpPool: 1}).forEach(function (a) {
+    var set = {};
+    if (autoItems(a)) set.items = a.items;
+    if (autoVessels(a)) set.vessels = a.vessels;
+    if (typeof autoPool !== "undefined") {
+      // Refill below half only: the Shard spends accountExpPool on rank-ups.
+      if (Number(a.vesselExpPool || 0) < autoPool / 2) set.vesselExpPool = NumberInt(autoPool);
+      if (Number(a.accountExpPool || 0) < autoPool / 2) set.accountExpPool = NumberInt(autoPool);
+    }
+    if (!Object.keys(set).length) return;
+    var q = {_id: a._id};
+    if (a.ver !== undefined) q.ver = a.ver;
+    db.accounts.update(q, {$set: set, $inc: {ver: NumberLong(1)}});
+    touched++;
   });
-  if (filled > 0) print(new Date().toISOString() + " materials filled for " + filled + " account(s)");
+  if (touched > 0) print(new Date().toISOString() + " unlocks applied to " + touched + " account(s)");
 }

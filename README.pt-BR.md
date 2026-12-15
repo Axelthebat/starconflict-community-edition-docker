@@ -211,6 +211,7 @@ O `./sc.sh setup` cria o arquivo; edite à mão e aplique com
 | `shop restore` | `store.xml` original (preços, receitas, limites) |
 | `maxout` | Todas as contas: todos os materiais (e peças de receita como `ship_part_craft_*`, cabines) até o limite, sinergia máxima em todas as naves, reservas de sinergia livre e XP livre cheias. Daí em diante o serviço `rules` mantém os materiais cheios em todas as contas, inclusive as novas |
 | `maxout off` | Para de reabastecer os materiais automaticamente |
+| `unlock` / `unlock off` | Tudo para todas as contas, inclusive as novas, mantido pelo serviço `rules`: naves (250, as melhores primeiro), materiais, sinergia máxima, reservas de XP. Grava `rules.d/unlock.js`; as gravações conferem o campo `ver` da conta, então funciona com o servidor ligado. O jogador vê depois de relogar |
 | `backup` / `restore <pasta>` | Cópia do banco em `./backups/` / restauração |
 | `reset` | Apaga todas as contas e progresso (pergunta antes) |
 | `debug on\|off` | Logs de protocolo do servidor de batalha |

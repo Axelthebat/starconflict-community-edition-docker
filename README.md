@@ -206,6 +206,7 @@ battle replies leave from the wrong IP and the client drops them.
 | `shop restore` | Original `store.xml` (prices, recipes, limits) |
 | `maxout` | Every account: all materials (and recipe parts such as `ship_part_craft_*`, cabins) up to their limit, max synergy on every ship, free synergy and free XP pools full. From then on the `rules` service keeps materials full for every account, new ones included |
 | `maxout off` | Stop refilling materials automatically |
+| `unlock` / `unlock off` | Everything for every account, new ones included, kept by the `rules` service: ships (250, best first), materials, max synergy, XP pools. Writes `rules.d/unlock.js`; updates are guarded by the account `ver` field, so it is safe while the server runs. Players see it after relogging |
 | `backup` / `restore <dir>` | Database dump into `./backups/` / restore |
 | `reset` | Wipe all accounts and progress (asks first) |
 | `debug on\|off` | Battle-server protocol logs |

@@ -70,6 +70,9 @@ Players and data
                                    on every ship, free synergy and XP pools full; then
                                    keeps materials full for all accounts, new ones too
                                    (off = stop refilling)
+  unlock [off]                     everything for every account, new ones too, kept
+                                   by the rules service: ships (250), materials, max
+                                   synergy, XP pools (off = stop)
   backup                           dump the database into ./backups/
   restore <folder>                 restore a backup (replaces current data)
   reset                            wipe ALL progress (asks first)
@@ -337,6 +340,26 @@ cmd_maxout() {
   echo "Server restarting. Check with ./sc.sh status"
 }
 
+cmd_unlock() {
+  if [[ "${1:-}" == off ]]; then
+    rm -f rules.d/unlock.js
+    dc up -d --force-recreate rules
+    c_ok "automatic unlocks off (what accounts already have stays)."
+    return
+  fi
+  dk ps --format '{{.Names}}' | grep -qx "$SERVER" || die "start the server first (./sc.sh up)"
+  local ships res syn
+  ships="$(dk exec -i "$SERVER" python3 - list < scripts/starter-ships.py)"
+  res="$(store_tool resources)"
+  syn="$(store_tool synergy)"
+  mkdir -p rules.d
+  { echo "var autoShips=$ships;"; echo "var autoRes=$res;"; echo "var autoSyn=$syn;"
+    echo "var autoPool=1000000000;"; } > rules.d/unlock.js
+  dc up -d --force-recreate rules
+  c_ok "every account, new ones too: ships (up to 250), materials, max synergy and XP pools,"
+  c_ok "applied by the rules service every $(env_get RULES_INTERVAL 30)s; players see it after relogging."
+}
+
 cmd_backup() {
   local dir="backups/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$dir"
@@ -398,6 +421,7 @@ case "${1:-help}" in
   ships)    shift; cmd_ships "$@" ;;
   shop)     shift; cmd_shop "$@" ;;
   maxout)   shift; cmd_maxout "$@" ;;
+  unlock)   shift; cmd_unlock "$@" ;;
   backup)   cmd_backup ;;
   restore)  shift; cmd_restore "$@" ;;
   reset)    cmd_reset ;;
