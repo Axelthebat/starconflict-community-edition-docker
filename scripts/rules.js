@@ -18,8 +18,11 @@ if (typeof minRank !== "undefined" && minRank > 0) {
 // "Everything unlocked" for every account, new ones included. Files in
 // rules.d/ (written by ./sc.sh maxout / ./sc.sh unlock) define:
 //   autoRes   {material: limit}          materials kept full
-//   autoResDaily true                    ... refilled only once a day per
-//                                        account (UTC), not on every pass
+//   autoResEvery seconds                 ... refilled at most this often per
+//                                        account (default: every pass)
+//   autoResDaily true                    same as autoResEvery = 86400
+//   autoBlueprints [BP_..., ...]         recipes owned (blueprint items), so
+//                                        the client knows them without patches
 //   autoShips [ship, ...]                ships given (best first, max 250)
 //   autoSyn   {ship: [level, exp]}       synergy kept at max
 //   autoPool  number                     free synergy / free XP pools
@@ -34,10 +37,12 @@ var AUTO_MAX_SHIPS = 250; // the Shard crashes on login above ~320 ships
 var today = new Date().toISOString().substr(0, 10);
 function autoItems(a) {
   if (typeof autoRes === "undefined") return false;
-  if (typeof autoResDaily !== "undefined" && autoResDaily) {
+  var every = (typeof autoResEvery !== "undefined") ? autoResEvery :
+              (typeof autoResDaily !== "undefined" && autoResDaily) ? 86400 : 0;
+  if (every > 0) {
     // state lives in its own collection: the Shard never sees or drops it
     var st = db.sc_rules_state.findOne({_id: "res:" + a._id.str});
-    if (st && st.day === today) return false;
+    if (st && st.t && (Date.now() - st.t) < every * 1000) return false;
   }
   var items = a.items || [], maxIid = 0, byName = {}, changed = false;
   items.forEach(function (i) { byName[i.defName] = i; if (Number(i.iid) > maxIid) maxIid = Number(i.iid); });
@@ -51,6 +56,19 @@ function autoItems(a) {
       changed = true;
     }
   }
+  a.items = items;
+  return changed;
+}
+
+function autoBp(a) {
+  if (typeof autoBlueprints === "undefined") return false;
+  var items = a.items || [], maxIid = 0, have = {}, changed = false;
+  items.forEach(function (i) { have[i.defName] = 1; if (Number(i.iid) > maxIid) maxIid = Number(i.iid); });
+  autoBlueprints.forEach(function (name) {
+    if (have[name]) return;
+    items.push({iid: NumberLong(++maxIid), defName: name, amount: NumberInt(1), ench: 0, timeEnd: NumberLong(0)});
+    changed = true;
+  });
   a.items = items;
   return changed;
 }
@@ -86,11 +104,13 @@ function autoVessels(a) {
 
 if (typeof autoRes !== "undefined" || typeof autoShips !== "undefined" ||
     typeof autoSyn !== "undefined" || typeof autoPool !== "undefined" ||
-    typeof autoCredits !== "undefined" || typeof autoGold !== "undefined") {
+    typeof autoCredits !== "undefined" || typeof autoGold !== "undefined" ||
+    typeof autoBlueprints !== "undefined") {
   var touched = 0;
   db.accounts.find({}, {items: 1, vessels: 1, ver: 1, vesselExpPool: 1, accountExpPool: 1, credits: 1, goldCredits: 1}).forEach(function (a) {
     var set = {};
-    if (autoItems(a)) set.items = a.items;
+    var resDone = autoItems(a);
+    if (resDone | autoBp(a)) set.items = a.items;
     if (autoVessels(a)) set.vessels = a.vessels;
     if (typeof autoPool !== "undefined") {
       // Refill below half only: the Shard spends accountExpPool on rank-ups.
@@ -104,8 +124,8 @@ if (typeof autoRes !== "undefined" || typeof autoShips !== "undefined" ||
     if (a.ver !== undefined) q.ver = a.ver;
     var r = db.accounts.update(q, {$set: set, $inc: {ver: NumberLong(1)}});
     if (r.nModified !== 1) return;  // the Shard changed it meanwhile: next pass
-    if (set.items && typeof autoResDaily !== "undefined" && autoResDaily)
-      db.sc_rules_state.update({_id: "res:" + a._id.str}, {$set: {day: today}}, {upsert: true});
+    if (resDone)
+      db.sc_rules_state.update({_id: "res:" + a._id.str}, {$set: {t: Date.now(), day: today}}, {upsert: true});
     touched++;
   });
   if (touched > 0) print(new Date().toISOString() + " unlocks applied to " + touched + " account(s)");

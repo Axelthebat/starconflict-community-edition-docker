@@ -331,12 +331,16 @@ from them by the game's own tool (`DedicatedServer.exe -prepareSharedData`),
 and the client reads the same lua. `scripts/mods.py` changes the lua (plus
 server-only config), so server and client can no longer disagree:
 
+By default only what players never read changes (the game lua stays
+identical to the players' copy, nothing to install):
+- all spec ops (PvE) permanent; XP and credits x3; more loot; events and
+  battle pass active until 2030; battle slots free, no rank requirement
+
+With `--client-mods` (then every player must run `mods.py client`):
 - crafting: every recipe known, no ship/research requirement, every
   ingredient costs 1 (the game's data check rejects 0); ship parts 1 each
 - material limits 2,000,000,000; credits cap 2,000,000,000; tokens 1,000,000
-- sector conquest every hour, 55 minutes; all spec ops (PvE) permanent
-- battle slots free, no rank requirement; XP and credits x3; more loot;
-  events and battle pass active until 2030
+- sector conquest every hour, 55 minutes
 
 Server: set `GAME_CLEAN` in `.env` to an untouched copy of the game
 (`GAME_DIR=./game-clean ./sc.sh download` once), then `./sc.sh mods`

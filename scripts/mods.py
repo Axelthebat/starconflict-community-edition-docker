@@ -9,8 +9,13 @@ its xml from it, and players apply the very same lua changes: server and
 client can no longer disagree.
 
 Usage:
-    mods.py server <game folder>   lua + server-only config (cloud/data), on a
-                                   CLEAN copy of the game (./sc.sh mods does it)
+    mods.py server <game folder> [--client-mods]
+                                   server-decided lua + server-only config
+                                   (cloud/data), on a CLEAN copy of the game
+                                   (./sc.sh mods does it). --client-mods also
+                                   changes what the client checks itself
+                                   (crafting, storage limits, caps): then
+                                   every player must run "mods.py client"
     mods.py client [game folder]   lua only, on a player's PC; keeps <file>.orig
                                    and always starts from it
     mods.py client [game folder] restore
@@ -81,15 +86,24 @@ def universe(t):
     return sub(t, r"(conflictDurationTime\s*=\s*)\d+", r"\g<1>55", "conflict 55 min")
 
 
-LUA = [
+# The client checks these itself (crafting, ship parts, storage limits,
+# currency caps): changing them requires every player to run
+# "mods.py client". Off unless --client-mods is given.
+LUA_CLIENT = [
     (os.path.join("def", "ex", "craft.lua"), craft),
     (os.path.join("shared", "ship_craft_ext.lua"), ship_parts),
     (os.path.join("def", "ex", "prices_tradegoods.lua"), stock),
     (os.path.join("def", "objects", "craft_base.lua"), stock),
     (os.path.join("shared", "reputation.lua"), caps),
+]
+# The client reads these too (conflict schedule shown in the game): also
+# only with --client-mods, so by default the server's lua is the client's.
+LUA_CLIENT += [
     (os.path.join("def", "ex", "zones.lua"), zones),
     (os.path.join("shared", "universe.lua"), universe),
 ]
+LUA_SERVER = []
+LUA = LUA_SERVER + LUA_CLIENT
 
 
 # Server-only config (cloud/data, not generated, players never read it)
@@ -178,9 +192,9 @@ def fingerprint(game):
     return h.hexdigest()[:16]
 
 
-def server(game):
+def server(game, client_mods=False):
     gd = os.path.join(game, "data", "gamedata")
-    for rel, fn in LUA:
+    for rel, fn in (LUA if client_mods else LUA_SERVER):
         print(rel)
         rw(os.path.join(gd, rel), fn)
     for rel, fn in SERVER:
@@ -216,7 +230,7 @@ def main():
         return 1
     mode, rest = a[0], a[1:]
     if mode == "server":
-        server(rest[0])
+        server(rest[0], "--client-mods" in rest)
     elif mode == "fingerprint":
         print(fingerprint(rest[0]))
     else:

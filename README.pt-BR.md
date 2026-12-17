@@ -342,12 +342,16 @@ gerados a partir delas pela ferramenta do próprio jogo
 `scripts/mods.py` muda os lua (mais a configuração só do servidor), então
 servidor e cliente não discordam mais:
 
+Por padrão muda só o que os jogadores nunca leem (os lua do jogo ficam
+idênticos aos dos jogadores, nada para instalar):
+- todas as operações especiais (PvE) fixas; XP e créditos x3; mais loot;
+  eventos e passe de batalha até 2030; vagas de batalha grátis, sem exigir patente
+
+Com `--client-mods` (aí cada jogador precisa rodar `mods.py client`):
 - fabricação: todas as receitas conhecidas, sem requisito de nave/pesquisa,
   cada ingrediente custa 1 (a checagem do jogo recusa 0); peças de nave 1
 - limite de materiais 2.000.000.000; teto de créditos 2.000.000.000; tokens 1.000.000
-- conquista de setores toda hora, 55 minutos; todas as operações especiais (PvE) fixas
-- vagas de batalha grátis, sem exigir patente; XP e créditos x3; mais loot;
-  eventos e passe de batalha ativos até 2030
+- conquista de setores toda hora, 55 minutos
 
 Servidor: ponha em `GAME_CLEAN` no `.env` uma cópia intocada do jogo
 (`GAME_DIR=./game-clean ./sc.sh download` uma vez); `./sc.sh mods`

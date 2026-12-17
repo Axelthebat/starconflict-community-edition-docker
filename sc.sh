@@ -407,7 +407,7 @@ cmd_mods() {
   trap 'dc up -d sc-server' EXIT
   rebuild_game "$clean" "$gd"
   if [[ "$mode" == apply ]]; then
-    dc run --rm --no-deps -T --entrypoint python3 sc-server - server /opt/sc < scripts/mods.py
+    dc run --rm --no-deps -T --entrypoint python3 sc-server - server /opt/sc ${MODS_CLIENT:+--client-mods} < scripts/mods.py
     dc up -d mongo redis
     dc run --rm -e SC_PREPARE=1 sc-server || die "prepareSharedData failed (see the sc-logs volume: prepare_shared.out)"
   fi
