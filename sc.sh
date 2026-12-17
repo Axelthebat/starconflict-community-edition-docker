@@ -70,6 +70,9 @@ Players and data
                                    on every ship, free synergy and XP pools full; then
                                    keeps materials full for all accounts, new ones too
                                    (off = stop refilling)
+  mods [apply|off|status]          rebuild GAME_DIR from GAME_CLEAN, apply scripts/mods.py to
+                                   the game lua + server config, regenerate cloud/data with the
+                                   game's own tool (status = fingerprint players must match)
   unlock [off]                     everything for every account, new ones too, kept
                                    by the rules service: ships (250), materials, max
                                    synergy, XP pools (off = stop)
@@ -364,6 +367,55 @@ cmd_unlock() {
   c_ok "applied by the rules service every $(env_get RULES_INTERVAL 30)s; players see it after relogging."
 }
 
+# ---------------------------------------------------------------- mods
+# One source of truth: the game's lua (data/gamedata). GAME_CLEAN is an
+# untouched copy of the game; GAME_DIR is rebuilt from it, scripts/mods.py
+# changes the lua (+ server-only config), and the game's own tool regenerates
+# cloud/data/*.xml from that lua. Players run the same mods.py on their game.
+
+rebuild_game() { # rebuild_game <clean> <dest>
+  local clean="$1" gd="$2"
+  [[ -f "$clean/cloud/Hub.exe" ]] || die "GAME_CLEAN ($clean) is not a game folder: ./sc.sh download into it"
+  [[ "$(cd "$clean" && pwd -P)" != "$(mkdir -p "$gd" && cd "$gd" && pwd -P)" ]] || die "GAME_DIR must not be GAME_CLEAN"
+  if [[ -n "$(ls -A "$gd" 2>/dev/null)" && ! -f "$gd/.sc-built" ]]; then
+    die "GAME_DIR ($gd) was not made by ./sc.sh mods; point GAME_DIR to a new empty folder"
+  fi
+  rm -rf "$gd.new"
+  # hard links for the big read-only content; real copies where files change
+  cp -al "$clean" "$gd.new" 2>/dev/null || cp -a "$clean" "$gd.new"
+  local d
+  for d in cloud data/gamedata sys_data; do
+    rm -rf "${gd:?}.new/$d"; cp -a "$clean/$d" "$gd.new/$d"
+  done
+  touch "$gd.new/.sc-built"
+  rm -rf "${gd:?}.old"; mv "$gd" "$gd.old"; mv "$gd.new" "$gd"; rm -rf "${gd:?}.old"
+}
+
+cmd_mods() {
+  local mode="${1:-apply}" clean gd
+  clean="$(env_get GAME_CLEAN "")"; gd="$(game_dir)"
+  case "$mode" in
+    status)
+      dc run --rm --no-deps -T --entrypoint python3 sc-server - fingerprint /opt/sc < scripts/mods.py
+      return ;;
+    apply|off) ;;
+    *) die "usage: ./sc.sh mods [apply|off|status]" ;;
+  esac
+  [[ -n "$clean" ]] || die "set GAME_CLEAN in .env (an untouched copy of the game, e.g. ./game-clean)"
+  cmd_backup
+  dc stop sc-server
+  trap 'dc up -d sc-server' EXIT
+  rebuild_game "$clean" "$gd"
+  if [[ "$mode" == apply ]]; then
+    dc run --rm --no-deps -T --entrypoint python3 sc-server - server /opt/sc < scripts/mods.py
+    dc up -d mongo redis
+    dc run --rm -e SC_PREPARE=1 sc-server || die "prepareSharedData failed (see the sc-logs volume: prepare_shared.out)"
+  fi
+  trap - EXIT
+  dc up -d sc-server rules
+  c_ok "game rebuilt from GAME_CLEAN ($mode). Players: python3 mods.py client (see README)."
+}
+
 cmd_backup() {
   local dir="backups/$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$dir"
@@ -426,6 +478,7 @@ case "${1:-help}" in
   shop)     shift; cmd_shop "$@" ;;
   maxout)   shift; cmd_maxout "$@" ;;
   unlock)   shift; cmd_unlock "$@" ;;
+  mods)     shift; cmd_mods "$@" ;;
   backup)   cmd_backup ;;
   restore)  shift; cmd_restore "$@" ;;
   reset)    cmd_reset ;;

@@ -18,6 +18,8 @@ if (typeof minRank !== "undefined" && minRank > 0) {
 // "Everything unlocked" for every account, new ones included. Files in
 // rules.d/ (written by ./sc.sh maxout / ./sc.sh unlock) define:
 //   autoRes   {material: limit}          materials kept full
+//   autoResDaily true                    ... refilled only once a day per
+//                                        account (UTC), not on every pass
 //   autoShips [ship, ...]                ships given (best first, max 250)
 //   autoSyn   {ship: [level, exp]}       synergy kept at max
 //   autoPool  number                     free synergy / free XP pools
@@ -29,8 +31,14 @@ var autoFiles = (typeof listFiles === "function") ? listFiles("/rules.d") : [];
 autoFiles.forEach(function (f) { if (/\.js$/.test(f.name)) load(f.name); });
 var AUTO_MAX_SHIPS = 250; // the Shard crashes on login above ~320 ships
 
+var today = new Date().toISOString().substr(0, 10);
 function autoItems(a) {
   if (typeof autoRes === "undefined") return false;
+  if (typeof autoResDaily !== "undefined" && autoResDaily) {
+    // state lives in its own collection: the Shard never sees or drops it
+    var st = db.sc_rules_state.findOne({_id: "res:" + a._id.str});
+    if (st && st.day === today) return false;
+  }
   var items = a.items || [], maxIid = 0, byName = {}, changed = false;
   items.forEach(function (i) { byName[i.defName] = i; if (Number(i.iid) > maxIid) maxIid = Number(i.iid); });
   for (var name in autoRes) {
@@ -94,7 +102,10 @@ if (typeof autoRes !== "undefined" || typeof autoShips !== "undefined" ||
     if (!Object.keys(set).length) return;
     var q = {_id: a._id};
     if (a.ver !== undefined) q.ver = a.ver;
-    db.accounts.update(q, {$set: set, $inc: {ver: NumberLong(1)}});
+    var r = db.accounts.update(q, {$set: set, $inc: {ver: NumberLong(1)}});
+    if (r.nModified !== 1) return;  // the Shard changed it meanwhile: next pass
+    if (set.items && typeof autoResDaily !== "undefined" && autoResDaily)
+      db.sc_rules_state.update({_id: "res:" + a._id.str}, {$set: {day: today}}, {upsert: true});
     touched++;
   });
   if (touched > 0) print(new Date().toISOString() + " unlocks applied to " + touched + " account(s)");

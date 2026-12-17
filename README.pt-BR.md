@@ -335,27 +335,34 @@ TMaxSize` no log do shard) quando a conta tem naves demais: 327 travou,
 O servidor cobra os valores novos; o cliente continua **mostrando** os
 preços e custos antigos, porque lê a cópia própria dos dados.
 
-**Os jogadores precisam de um patch no cliente.** O cliente confere a
-fabricação, a montagem de naves por peças e os limites de estoque de
-materiais nos próprios arquivos de `data/gamedata` antes de pedir ao
-servidor. Então, depois do `./sc.sh shop freecraft` / `./sc.sh shop caps`,
-cada jogador roda no próprio PC (Python 3) as mesmas mudanças nos arquivos
-do jogo dele:
+**Servidor e cliente usam as mesmas regras (`./sc.sh mods`).** As regras do
+jogo ficam em `data/gamedata/*.lua`; os `cloud/data/*.xml` do servidor são
+gerados a partir delas pela ferramenta do próprio jogo
+(`DedicatedServer.exe -prepareSharedData`), e o cliente lê os mesmos lua. O
+`scripts/mods.py` muda os lua (mais a configuração só do servidor), então
+servidor e cliente não discordam mais:
+
+- fabricação: todas as receitas conhecidas, sem requisito de nave/pesquisa,
+  cada ingrediente custa 1 (a checagem do jogo recusa 0); peças de nave 1
+- limite de materiais 2.000.000.000; teto de créditos 2.000.000.000; tokens 1.000.000
+- conquista de setores toda hora, 55 minutos; todas as operações especiais (PvE) fixas
+- vagas de batalha grátis, sem exigir patente; XP e créditos x3; mais loot;
+  eventos e passe de batalha ativos até 2030
+
+Servidor: ponha em `GAME_CLEAN` no `.env` uma cópia intocada do jogo
+(`GAME_DIR=./game-clean ./sc.sh download` uma vez); `./sc.sh mods`
+reconstrói o `GAME_DIR` a partir dela, aplica os mods e regenera os dados do
+servidor (`./sc.sh mods off` = jogo puro, `./sc.sh mods status` = fingerprint).
+
+Os jogadores aplicam os mesmos mods no jogo deles (Python 3), com o jogo fechado:
 
 ```bash
-curl -fsSLo client-patch.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/client-patch.py
-python3 client-patch.py "<pasta do jogo>"              # fabricação grátis + limites x100 (ou sem pasta: procura na sua home)
-python3 client-patch.py "<pasta do jogo>" --caps 50    # igual ao ./sc.sh shop caps 50; --caps 1 = limites originais
-python3 client-patch.py "<pasta do jogo>" --no-freecraft
-python3 client-patch.py "<pasta do jogo>" restore      # desfazer
+curl -fsSLo mods.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/mods.py
+python3 mods.py client "<pasta do jogo>"           # ou sem pasta: procura na sua home
+python3 mods.py client "<pasta do jogo>" restore   # desfazer
 ```
 
-Ele altera `def/ex/craft.lua`, `shared/ship_craft_ext.lua`,
-`def/ex/prices_tradegoods.lua` e `def/objects/craft_base.lua` e guarda
-`<arquivo>.orig`; rodar de novo começa dos originais, então as mudanças
-nunca se acumulam. Use as mesmas opções do servidor, senão os dois voltam a
-discordar.
-
+Ele mostra uma fingerprint que tem que ser igual à do `./sc.sh mods status`.
 Depois reinicie o jogo. "Verificar arquivos" da Steam ou uma atualização
 do jogo desfaz.
 

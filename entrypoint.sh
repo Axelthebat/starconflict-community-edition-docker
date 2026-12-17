@@ -117,6 +117,18 @@ for i in $(seq 1 60); do
   if [[ "$i" -eq 60 ]]; then echo "[sc][FATAL] redis недоступен" >&2; exit 1; fi
 done
 
+# ./sc.sh mods: regenerate cloud/data/*.xml from data/gamedata/*.lua with the
+# game's own tool, then exit (the tool needs the database config above).
+if [[ "${SC_PREPARE:-0}" == "1" ]]; then
+  echo "[sc] prepareSharedData: cloud/data/*.xml from data/gamedata ..."
+  cd "$CLOUD_DIR"
+  wine DedicatedServer.exe -logFileName prepare_shared.log -nullCon -prepareSharedData \
+    -ds datasources_defs_build.txt > /logs/prepare_shared.out 2>&1
+  rc=$?
+  echo "[sc] prepareSharedData exit=$rc"
+  exit "$rc"
+fi
+
 shutdown() {
   echo "[sc] SIGTERM — останавливаю сервер..."
   wineserver -k || true

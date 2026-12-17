@@ -325,25 +325,33 @@ crashed, 250 works. `ships all` stops at 250, best ships first.
 The server charges the new values; the client still **shows** its own
 (old) prices and costs, because it reads its own copy of the data.
 
-**Players need a client patch.** The client checks crafting, ship assembly
-from parts and material storage limits against its own `data/gamedata`
-files before asking the server, so after `./sc.sh shop freecraft` /
-`./sc.sh shop caps` every player runs, on their own PC (Python 3), the same
-changes for their game files:
+**Server and client use the same rules (`./sc.sh mods`).** The game's rules
+live in `data/gamedata/*.lua`; the server's `cloud/data/*.xml` are generated
+from them by the game's own tool (`DedicatedServer.exe -prepareSharedData`),
+and the client reads the same lua. `scripts/mods.py` changes the lua (plus
+server-only config), so server and client can no longer disagree:
+
+- crafting: every recipe known, no ship/research requirement, every
+  ingredient costs 1 (the game's data check rejects 0); ship parts 1 each
+- material limits 2,000,000,000; credits cap 2,000,000,000; tokens 1,000,000
+- sector conquest every hour, 55 minutes; all spec ops (PvE) permanent
+- battle slots free, no rank requirement; XP and credits x3; more loot;
+  events and battle pass active until 2030
+
+Server: set `GAME_CLEAN` in `.env` to an untouched copy of the game
+(`GAME_DIR=./game-clean ./sc.sh download` once), then `./sc.sh mods`
+rebuilds `GAME_DIR` from it, applies the mods and regenerates the server
+data (`./sc.sh mods off` = plain game, `./sc.sh mods status` = fingerprint).
+
+Players run the same mods on their game (Python 3), with the game closed:
 
 ```bash
-curl -fsSLo client-patch.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/client-patch.py
-python3 client-patch.py "<game folder>"              # freecraft + limits x100 (or no folder: searches your home)
-python3 client-patch.py "<game folder>" --caps 50    # match ./sc.sh shop caps 50; --caps 1 = original limits
-python3 client-patch.py "<game folder>" --no-freecraft
-python3 client-patch.py "<game folder>" restore      # undo
+curl -fsSLo mods.py https://raw.githubusercontent.com/Axelthebat/starconflict-community-edition-docker/master/scripts/mods.py
+python3 mods.py client "<game folder>"           # or no folder: searches your home
+python3 mods.py client "<game folder>" restore   # undo
 ```
 
-It patches `def/ex/craft.lua`, `shared/ship_craft_ext.lua`,
-`def/ex/prices_tradegoods.lua` and `def/objects/craft_base.lua`, keeping
-`<file>.orig`; running it again starts from the originals, so changes never
-stack. Use the same options as the server or the two disagree again.
-
+It prints a fingerprint that must be the same as `./sc.sh mods status`.
 Then restart the game. Steam "verify files" or a game update undoes it.
 
 ### Matchmaker and bots
